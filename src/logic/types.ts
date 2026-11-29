@@ -38,6 +38,21 @@ export interface StageDef {
   readonly exampleSolution?: readonly PlacementSpec[];
   /** 하늘 배경 그라디언트(위 → 아래). 없으면 기본 파란 하늘(tokens.css) */
   readonly sky?: StageSky;
+  /** 화면 배치(보드 위치·구름·점). 그리기 전용 값(디자인 px). 없으면 stage1 배치(view/layout.ts) */
+  readonly scene?: StageScene;
+}
+
+/**
+ * 스테이지 화면 배치 — Figma 스테이지 프레임 기준 디자인 px(1920 기준).
+ * 렌더링에만 쓰고, 게임 규칙·판정에는 쓰지 않는다.
+ */
+export interface StageScene {
+  /** 시작 땅 (0,0) 칸 중심의 화면 위치 */
+  readonly board: { readonly x: number; readonly y: number };
+  /** 구름: 바운딩 박스 + 뒤집기("y" = 위아래, "xy" = 180° 회전) */
+  readonly clouds: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly flip: 'y' | 'xy' }[];
+  /** 흐린 점: 왼쪽 위 + 지름 */
+  readonly dots: readonly { readonly x: number; readonly y: number; readonly d: number }[];
 }
 
 /** 스테이지 하늘 배경 색 (Figma 스테이지 프레임의 세로 그라디언트) */

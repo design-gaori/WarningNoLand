@@ -115,7 +115,7 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
   // ── DEV HOOK: 개발 모드에서만 자동 확인용 (src/dev/debugHook.ts)
   if (import.meta.env.DEV) {
     const { installDebugHook } = await import('../dev/debugHook');
-    installDebugHook({ store, board, scroller: shell.scroller });
+    installDebugHook({ store, board, scroller: shell.scroller, stageId: stage.id });
   }
 
   const relayout = (next: Viewport): void => {

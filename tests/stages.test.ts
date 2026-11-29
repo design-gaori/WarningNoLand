@@ -9,7 +9,9 @@ import { areNeighbors, BASE_CELL, cellKey, cellToScreen } from '../src/logic/gri
 import { createRules } from '../src/logic/placement';
 import { createInitialState, placeFromStorage } from '../src/logic/state';
 import { CONES, STAGES } from '../src/game/stages';
-import { STAGE1_LAYOUT as L } from '../src/view/layout';
+import { STAGE1_LAYOUT as L, sceneLayout } from '../src/view/layout';
+import { parseStage } from '../src/logic/data';
+import type { StageDef } from '../src/logic/types';
 import { SLOTS } from '../src/screens/selectScreen';
 
 const files = Object.keys(import.meta.glob('../data/stages/*.json'));
@@ -18,10 +20,11 @@ const iconFiles = new Set(Object.keys(import.meta.glob('../assets/svg/icon/*.svg
 const BOARD_SCALE = L.board.figmaCellW / BASE_CELL.width;
 
 /** 칸 마름모의 바운딩 박스 (디자인 px, 1920 기준) */
-function tileBox(c: { col: number; row: number }) {
+function tileBox(stage: StageDef, c: { col: number; row: number }) {
+  const { board } = sceneLayout(stage); // 스테이지별 보드 위치(scene), 없으면 stage1
   const p = cellToScreen(c, { x: 0, y: 0 });
-  const cx = L.board.originX + p.x * BOARD_SCALE;
-  const cy = L.board.originY + p.y * BOARD_SCALE;
+  const cx = board.originX + p.x * BOARD_SCALE;
+  const cy = board.originY + p.y * BOARD_SCALE;
   const hw = (BASE_CELL.width / 2) * BOARD_SCALE;
   const hh = (BASE_CELL.height / 2) * BOARD_SCALE;
   return { l: cx - hw, r: cx + hw, t: cy - hh, b: cy + hh };
@@ -49,17 +52,9 @@ describe('스테이지 목록', () => {
   });
 });
 
-describe.each(STAGES.map((s) => [s.id, s] as const))('%s', (_id, stage) => {
-  const rules = createRules(stage, CONES);
+/** 화면 배치 점검 — 정식 스테이지와 초안(data/stages-draft) 모두에 적용 */
+function screenChecks(stage: StageDef): void {
   const allCells = [...stage.cells, ...stage.start, ...stage.end, ...stage.islands.flat()];
-
-  it('중간 섬 없음 — 섬 그래픽·경로 규칙이 아직 정해지지 않음(BOARD_NOTES 질문 1)', () => {
-    expect(stage.islands).toHaveLength(0);
-  });
-
-  it('보관 카드는 5종 이하 — Figma 디자인이 최대 5장 (2026-11-28 사용자 확인, 4장부터 보관 영역 스크롤 Q37)', () => {
-    expect(stage.cones.length).toBeLessThanOrEqual(5);
-  });
 
   it('시작·도착 땅의 모든 칸이 격자 칸과 변을 공유한다', () => {
     for (const land of [...stage.start, ...stage.end]) {
@@ -75,7 +70,7 @@ describe.each(STAGES.map((s) => [s.id, s] as const))('%s', (_id, stage) => {
 
   it(`보드가 화면 안: 왼쪽 끝 ≥ 0, 오른쪽 끝 ≤ 보관 카드 시작(${L.storage.x}) (디자인 px)`, () => {
     for (const c of allCells) {
-      const b = tileBox(c);
+      const b = tileBox(stage, c);
       expect(b.l, `칸 ${cellKey(c)} 왼쪽`).toBeGreaterThanOrEqual(0);
       expect(b.r, `칸 ${cellKey(c)} 오른쪽`).toBeLessThanOrEqual(L.storage.x);
     }
@@ -84,11 +79,38 @@ describe.each(STAGES.map((s) => [s.id, s] as const))('%s', (_id, stage) => {
   it('보드가 BACK·RESTART 버튼 자리와 겹치지 않는다', () => {
     const btn = { l: L.back.x, r: L.restart.x + L.restart.w, t: L.back.y, b: L.restart.y + L.restart.h };
     for (const c of allCells) {
-      const b = tileBox(c);
+      const b = tileBox(stage, c);
       const overlap = b.l < btn.r && b.r > btn.l && b.t < btn.b && b.b > btn.t;
       expect(overlap, `칸 ${cellKey(c)}`).toBe(false);
     }
   });
+
+  it('구름·흐린 점 그림이 모두 있다', () => {
+    const figma = new Set(Object.keys(import.meta.glob('../assets/svg/figma/*.svg', { query: '?raw' })));
+    const { clouds, dots } = sceneLayout(stage);
+    for (const f of [...clouds.map((c) => c.file), ...dots.map((d) => d.file)]) {
+      expect(figma.has(`../assets/svg/figma/${f}.svg`), `${f}.svg`).toBe(true);
+    }
+  });
+}
+
+const draftFiles = import.meta.glob('../data/stages-draft/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
+describe.each(Object.values(draftFiles).map((j) => parseStage(j, CONES)).map((s) => [s.id, s] as const))('초안 %s (화면 배치만)', (_id, stage) => {
+  screenChecks(stage);
+});
+
+describe.each(STAGES.map((s) => [s.id, s] as const))('%s', (_id, stage) => {
+  screenChecks(stage);
+  const rules = createRules(stage, CONES);
+
+  it('중간 섬 없음 — 섬 그래픽·경로 규칙이 아직 정해지지 않음(BOARD_NOTES 질문 1)', () => {
+    expect(stage.islands).toHaveLength(0);
+  });
+
+  it('보관 카드는 5종 이하 — Figma 디자인이 최대 5장 (2026-11-28 사용자 확인, 4장부터 보관 영역 스크롤 Q37)', () => {
+    expect(stage.cones.length).toBeLessThanOrEqual(5);
+  });
+
 
   it('예시 해답이 있고, 수량 안에서 규칙대로 놓아 연결에 성공한다 (15-3)', () => {
     expect(stage.exampleSolution, '예시 해답(exampleSolution) 필요').toBeDefined();

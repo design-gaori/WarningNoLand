@@ -1,3 +1,5 @@
+import type { StageScene } from '../logic/types';
+
 /**
  * Figma stage1(1:252) 배치 값 — 디자인 px (1920 기준).
  * 렌더링 전용 상수. 게임 규칙·상태와 무관하다.
@@ -41,3 +43,42 @@ export const STAGE1_LAYOUT = {
     { file: 'dot-27', x: 70 + 1284, y: 48 + 1121, d: 27, inset: 0.2963 },
   ],
 } as const;
+
+/** 구름 그림(3장 모두 같은 모양, 크기만 다름). 이미지 여백(inset) = Figma 흐림 24px ÷ 크기 */
+const CLOUD_ASSETS = [
+  { file: 'cloud-1', w: 381, insetX: 0.063, insetY: 0.0987 },
+  { file: 'cloud-2', w: 255.1, insetX: 0.0941, insetY: 0.1474 },
+  { file: 'cloud-3', w: 369, insetX: 0.065, insetY: 0.1019 },
+] as const;
+
+/** 흐린 점 그림: 지름 → 흐림 여백(px). 그림 파일 = dot-{지름}.svg */
+const DOT_PAD: Readonly<Record<number, number>> = { 16: 8, 21: 8, 24: 10, 27: 8, 29: 8, 30: 10, 41: 12, 44: 10, 46: 10, 51: 12 };
+
+export interface CloudPlacement { readonly file: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly insetX: number; readonly insetY: number; readonly transform: string }
+export interface DotPlacement { readonly file: string; readonly x: number; readonly y: number; readonly d: number; readonly inset: number }
+export interface SceneLayout {
+  readonly board: { readonly originX: number; readonly originY: number };
+  readonly clouds: readonly CloudPlacement[];
+  readonly dots: readonly DotPlacement[];
+}
+
+/**
+ * 스테이지 화면 배치. 데이터의 scene이 있으면 그 값을, 없으면 stage1 배치를 쓴다.
+ * 구름은 크기가 가장 가까운 그림을 늘려 쓴다(모양이 같으므로). 흐림 폭은 크기에 비례해 조금 달라질 수 있다(가정).
+ */
+export function sceneLayout(stage: { readonly scene?: StageScene }): SceneLayout {
+  const s = stage.scene;
+  if (!s) return { board: STAGE1_LAYOUT.board, clouds: STAGE1_LAYOUT.clouds, dots: STAGE1_LAYOUT.dots };
+  return {
+    board: { originX: s.board.x, originY: s.board.y },
+    clouds: s.clouds.map((c) => {
+      const a = CLOUD_ASSETS.reduce((best, x) => (Math.abs(x.w - c.w) < Math.abs(best.w - c.w) ? x : best));
+      return { file: a.file, x: c.x, y: c.y, w: c.w, h: c.h, insetX: a.insetX, insetY: a.insetY, transform: c.flip === 'y' ? 'scaleY(-1)' : 'rotate(180deg)' };
+    }),
+    dots: s.dots.map((d) => {
+      const pad = DOT_PAD[d.d];
+      if (pad === undefined) throw new Error(`흐린 점 그림 없음: 지름 ${d.d} (assets/svg/figma/dot-${d.d}.svg)`);
+      return { file: `dot-${d.d}`, x: d.x, y: d.y, d: d.d, inset: pad / d.d };
+    }),
+  };
+}

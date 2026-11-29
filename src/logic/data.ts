@@ -1,5 +1,27 @@
 import { cellKey } from './grid';
-import type { Cell, ConeDef, PlacementSpec, StageDef, StageSky } from './types';
+import type { Cell, ConeDef, PlacementSpec, StageDef, StageScene, StageSky } from './types';
+
+/** scene(화면 배치) 형식 검사 — 숫자 값만 확인한다 */
+function toScene(v: unknown, where: string): StageScene {
+  const s = v as { board?: { x?: unknown; y?: unknown }; clouds?: unknown; dots?: unknown };
+  const num = (x: unknown, w: string): number => {
+    if (typeof x !== 'number' || !Number.isFinite(x)) throw new Error(`${where}.${w}: 숫자여야 합니다`);
+    return x;
+  };
+  if (!Array.isArray(s?.clouds) || !Array.isArray(s?.dots)) throw new Error(`${where}: clouds, dots 배열이 필요합니다`);
+  return {
+    board: { x: num(s.board?.x, 'board.x'), y: num(s.board?.y, 'board.y') },
+    clouds: s.clouds.map((c, i) => {
+      const x = c as Record<string, unknown>;
+      if (x.flip !== 'y' && x.flip !== 'xy') throw new Error(`${where}.clouds[${i}].flip: "y" 또는 "xy"`);
+      return { x: num(x.x, `clouds[${i}].x`), y: num(x.y, `clouds[${i}].y`), w: num(x.w, `clouds[${i}].w`), h: num(x.h, `clouds[${i}].h`), flip: x.flip };
+    }),
+    dots: s.dots.map((d, i) => {
+      const x = d as Record<string, unknown>;
+      return { x: num(x.x, `dots[${i}].x`), y: num(x.y, `dots[${i}].y`), d: num(x.d, `dots[${i}].d`) };
+    }),
+  };
+}
 
 /** JSON의 [열, 행] 배열을 Cell로 바꾼다 */
 function toCell(v: unknown, where: string): Cell {
@@ -98,5 +120,6 @@ export function parseStage(json: unknown, cones: readonly ConeDef[]): StageDef {
     cones: supply,
     ...(exampleSolution ? { exampleSolution } : {}),
     ...(sky ? { sky } : {}),
+    ...(r.scene !== undefined ? { scene: toScene(r.scene, `${where}.scene`) } : {}),
   };
 }

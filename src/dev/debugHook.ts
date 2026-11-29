@@ -7,7 +7,17 @@ import { cellToScreen } from '../logic/grid';
 import type { Cell } from '../logic/types';
 import type { BoardView } from '../view/board';
 
-export function installDebugHook(d: { store: GameStore; board: BoardView; scroller: HTMLElement }): void {
+export function installDebugHook(d: { store: GameStore; board: BoardView; scroller: HTMLElement; stageId: string }): void {
+  // 예시 해답 기록: 연결에 성공한 순간의 배치를 exampleSolution 형식으로 남긴다 (화면이 메인으로 넘어가도 유지)
+  d.store.subscribe((state) => {
+    if (!d.store.isConnected()) return;
+    const solution = state.placed.map((p) => ({ coneId: p.coneId, anchor: [p.anchor.col, p.anchor.row] }));
+    const all = JSON.parse(localStorage.getItem('ttang-solutions') ?? '{}') as Record<string, unknown>;
+    all[d.stageId] = solution;
+    try { localStorage.setItem('ttang-solutions', JSON.stringify(all)); } catch { /* 개발용 기록이라 실패해도 무시 */ }
+    console.info(`[예시 해답] ${d.stageId}`, JSON.stringify(solution));
+  });
+
   const api = {
     store: d.store,
     connected: () => d.store.isConnected(),

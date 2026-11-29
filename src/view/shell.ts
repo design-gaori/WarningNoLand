@@ -5,7 +5,7 @@
 import { BASE_CELL, cellToScreen } from '../logic/grid';
 import type { GameState, StageDef } from '../logic/types';
 import { ART_BOTTOM_INSET, ART_SCALE } from './coneArt';
-import { STAGE1_LAYOUT as L } from './layout';
+import { STAGE1_LAYOUT as L, sceneLayout } from './layout';
 import { MOTION } from './motion';
 
 import restartSvg from '../../assets/svg/figma/restart-button.svg?url';
@@ -40,7 +40,7 @@ export function tickerHeight(u: number): number {
 
 /** 스크롤 세로 길이(디자인 px): 도착 땅 아래 끝 + 하단 여백(Q31) + 안내 띠 */
 export function contentHeight(stage: StageDef, tickerH: number = L.ticker.h): number {
-  const ends = stage.end.map((c) => cellToScreen(c, { x: 0, y: 0 }).y * BOARD_SCALE + L.board.originY);
+  const ends = stage.end.map((c) => cellToScreen(c, { x: 0, y: 0 }).y * BOARD_SCALE + sceneLayout(stage).board.originY);
   const endBottom = Math.max(...ends) + TILE_BOTTOM_FROM_CENTER;
   return Math.ceil(endBottom + 48 + tickerH);
 }
@@ -97,7 +97,9 @@ export function buildShell(app: HTMLElement, stage: StageDef, state: GameState):
   const scrollContent = el('div', 'scroll-content', scroller);
   const stagePlane = el('div', 'stage-plane', scrollContent);
 
-  for (const c of L.clouds) {
+  // 구름·점·보드 위치는 스테이지별(데이터 scene), 없으면 stage1 배치
+  const scene = sceneLayout(stage);
+  for (const c of scene.clouds) {
     const box = el('div', 'cloud', stagePlane);
     place(box, c.x, c.y, c.w, c.h);
     box.style.transform = c.transform;
@@ -106,12 +108,12 @@ export function buildShell(app: HTMLElement, stage: StageDef, state: GameState):
   }
 
   const boardLayer = el('div', 'board-layer', stagePlane);
-  place(boardLayer, L.board.originX, L.board.originY);
+  place(boardLayer, scene.board.originX, scene.board.originY);
   const board = el('div', 'board', boardLayer);
   board.style.transform = `scale(${BOARD_SCALE})`;
   // 보드 내용(격자·땅·콘)은 view/board.ts가 이 요소 안에 SVG로 그린다
 
-  for (const d of L.dots) {
+  for (const d of scene.dots) {
     const box = el('div', 'dot', stagePlane);
     place(box, d.x, d.y, d.d, d.d);
     const i = img(figmaUrl(d.file), 'bleed', box);

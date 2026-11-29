@@ -181,11 +181,13 @@ body {
   white-space: nowrap;
 }
 
-/* 보관 영역: 위 여백 48, 안내 띠 위로도 48(위 여백과 같게). 카드가 넘치면 이 영역만 스크롤 (Q37)
+/* 보관 영역: 위 여백 48. 카드가 넘치면 이 영역만 스크롤 (Q37)
+ * 영역은 안내 띠 바로 위까지 이어진다 → 4번째 카드부터 아래가 살짝 보여 스크롤할 수 있다는 걸 알 수 있음(2026-11-29 사용자 요청).
+ * 맨 아래까지 스크롤하면 마지막 카드와 안내 띠 사이에 48 여백(::after).
  * 카드는 오른쪽 끝(x 1850)에 맞춰 줄어든다 */
 .storage {
   position: absolute;
-  height: calc(var(--view-h) * 1px - var(--space-edge-top) * 2 - var(--ticker-h, 48) * 1px);
+  height: calc(var(--view-h) * 1px - var(--space-edge-top) - var(--ticker-h, 48) * 1px);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -196,6 +198,11 @@ body {
 }
 .storage::-webkit-scrollbar {
   display: none;
+}
+.storage::after {
+  content: '';
+  flex: none;
+  height: calc(var(--space-edge-top) - var(--space-card-gap));
 }
 /* 카드 자리: 줄어든 크기만큼만 차지 (배율 --card-s, shell.ts cardScale) */
 .card-slot {
