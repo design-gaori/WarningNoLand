@@ -7,13 +7,12 @@ import { screenToFractional } from '../logic/grid';
 import { patternCells } from '../logic/placement';
 import type { Cell, ConeDef } from '../logic/types';
 import { ART_SCALE, artRect } from './coneArt';
+import { clientToSvg, type ToApp } from './svgPoint';
 
-/** 그림(중첩 <svg>) 안의 SVG 내부 좌표 */
-export function clientToArt(art: SVGSVGElement, clientX: number, clientY: number): { x: number; y: number } {
-  const m = art.getScreenCTM();
-  if (!m) return { x: 0, y: 0 };
-  const p = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
-  return { x: p.x, y: p.y };
+/** 그림(중첩 <svg>) 안의 SVG 내부 좌표. getScreenCTM 대신 직접 계산(iOS Safari 대응, svgPoint.ts) */
+export function clientToArt(art: SVGSVGElement, clientX: number, clientY: number, toApp: ToApp): { x: number; y: number } {
+  const p = clientToSvg(art, clientX, clientY, toApp);
+  return Number.isFinite(p.x) && Number.isFinite(p.y) ? p : { x: 0, y: 0 };
 }
 
 /**

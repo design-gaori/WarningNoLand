@@ -11,6 +11,7 @@ import { artRect } from './coneArt';
 import type { ViewConfig } from './config';
 import { sortForDrawing } from './depth';
 import { MOTION } from './motion';
+import { clientToSvg, type ToApp } from './svgPoint';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -82,7 +83,7 @@ export interface BoardView {
   popOnNextRender(instanceId: string): void;
   /** 드래그 중 미리보기: 콘이 놓일 격자 칸을 흰색으로 채운다(Q23). null이면 지움 */
   setPreview(cells: readonly Cell[] | null): void;
-  /** 브라우저 좌표 → 보드 좌표 (배율·스크롤·회전을 모두 반영, SVG 행렬 사용) */
+  /** 브라우저 좌표 → 보드 좌표 (배율·스크롤·회전을 모두 반영) */
   clientToBoard(clientX: number, clientY: number): Point;
   /** 브라우저 좌표 → 칸 */
   clientToCell(clientX: number, clientY: number): Cell;
@@ -90,8 +91,15 @@ export interface BoardView {
 
 /**
  * @param boardScale 보드 → 디자인 px 배율. 격자선 굵기(Figma 3px)를 보드 단위로 바꾸는 데만 쓴다.
+ * @param toApp 브라우저 좌표 → 앱 좌표(#app 회전 되돌리기). 생략하면 회전 없음으로 본다
  */
-export function createBoardView(host: HTMLElement, rules: Rules, config: ViewConfig, boardScale: number): BoardView {
+export function createBoardView(
+  host: HTMLElement,
+  rules: Rules,
+  config: ViewConfig,
+  boardScale: number,
+  toApp: ToApp = (x, y) => ({ x, y }),
+): BoardView {
   const stage = rules.stage;
   const lands = [...stage.start, ...stage.end, ...stage.islands.flat()];
   if (stage.islands.length > 0) {
@@ -190,10 +198,8 @@ export function createBoardView(host: HTMLElement, rules: Rules, config: ViewCon
       for (const c of cells) svg('polygon', { points: diamondPoints(c) }, preview);
     },
     clientToBoard(clientX, clientY) {
-      const m = root.getScreenCTM();
-      if (!m) return { x: NaN, y: NaN };
-      const p = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
-      return { x: p.x, y: p.y };
+      // getScreenCTM은 iOS Safari에서 CSS 회전·배율을 빠뜨려 쓰지 않는다 (svgPoint.ts)
+      return clientToSvg(root, clientX, clientY, toApp);
     },
     clientToCell(clientX, clientY) {
       const p = this.clientToBoard(clientX, clientY);

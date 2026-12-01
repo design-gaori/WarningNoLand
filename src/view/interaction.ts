@@ -258,7 +258,10 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
     if (!cone) return;
 
     const vb = artEl.viewBox.baseVal;
-    const raw = clientToArt(artEl, e.clientX, e.clientY);
+    const raw = clientToArt(artEl, e.clientX, e.clientY, (x, y) => {
+      const { vp, winW } = d.getViewport();
+      return clientToApp(vp, winW, x, y);
+    });
     // 카드 빈 곳을 잡으면 콘 그림 밖일 수 있음 → 그림 범위 안으로 당겨서, 콘이 손가락 가까이 붙어 오게
     const svgPoint = {
       x: Math.min(vb.x + vb.width, Math.max(vb.x, raw.x)),

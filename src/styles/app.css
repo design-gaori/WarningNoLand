@@ -133,6 +133,11 @@ body {
   inset: 0;
   pointer-events: none;
   overflow: hidden;
+  /* iOS Safari: 스크롤 면(.scroller)이 따로 합성되면 DOM 순서와 달리 이 층을 덮어
+     끄는 콘이 격자 아래로 보였다(2026-11-30 아이폰 제보). 쌓임 순서를 명시하고 이 층도 따로 합성한다.
+     종이 질감(.paper)·결과 띠(.banner-layer)는 z-index 2로 이 층 위 */
+  z-index: 1;
+  transform: translateZ(0);
 }
 .drag-ghost {
   position: absolute;
@@ -309,6 +314,7 @@ body {
 .paper {
   position: absolute;
   inset: 0;
+  z-index: 2; /* 드래그 층(z 1)보다 위 — 맨 위 질감 유지 */
   width: 100%;
   height: 100%;
   background-size: cover;
@@ -455,6 +461,7 @@ body {
 .banner-layer {
   position: absolute;
   inset: 0;
+  z-index: 2; /* 드래그 층(z 1) 위, 종이 질감(z 2, DOM에서 뒤)과 같은 층 */
   display: flex;
   align-items: center;
   justify-content: center;

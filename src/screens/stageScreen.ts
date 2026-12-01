@@ -16,7 +16,7 @@ import { readViewConfig } from '../view/config';
 import { installInteraction } from '../view/interaction';
 import { BOARD_SCALE, buildShell, relayoutShell, tickerHeight } from '../view/shell';
 import { createStorageView } from '../view/storage';
-import type { Viewport } from '../view/viewport';
+import { clientToApp, type Viewport } from '../view/viewport';
 import { CONES } from '../game/stages';
 import { showBanner } from './common';
 import { playEffect } from '../audio/sound';
@@ -57,7 +57,10 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
   // ── /DEV DEMO
 
   const shell = buildShell(app, stage, store.getState());
-  const board = createBoardView(shell.board, rules, readViewConfig(), BOARD_SCALE);
+  const board = createBoardView(shell.board, rules, readViewConfig(), BOARD_SCALE, (x, y) => {
+    const { vp: v, winW } = ctx.viewport();
+    return clientToApp(v, winW, x, y);
+  });
   const storage = createStorageView(shell.storage, rules);
 
   let hidden: string | undefined;
