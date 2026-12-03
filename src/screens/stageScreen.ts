@@ -14,7 +14,7 @@ import type { StageDef } from '../logic/types';
 import { createBoardView } from '../view/board';
 import { readViewConfig } from '../view/config';
 import { installInteraction } from '../view/interaction';
-import { BOARD_SCALE, buildShell, relayoutShell, tickerHeight } from '../view/shell';
+import { applyZoom, BOARD_SCALE, buildShell, relayoutShell, tickerHeight } from '../view/shell';
 import { createStorageView } from '../view/storage';
 import { clientToApp, type Viewport } from '../view/viewport';
 import { CONES } from '../game/stages';
@@ -73,7 +73,9 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
   await Promise.all([board.render(store.getState()), storage.render(store.getState())]);
 
   let vp: Viewport = ctx.viewport().vp;
+  let zoom = 1; // 격자 화면 확대 배율 (+/− 버튼). 스테이지에 들어올 때마다 1
   const interaction = installInteraction({
+    getZoom: () => zoom,
     app,
     store,
     board,
@@ -123,8 +125,50 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
 
   const relayout = (next: Viewport): void => {
     vp = next;
-    relayoutShell(app, shell, stage, vp.u, vp.viewHDesign);
+    relayoutShell(app, shell, stage, vp.u, vp.viewHDesign, zoom);
+    updateZoomButtons();
   };
+
+  // ── 격자 화면 확대·축소 (Figma Frame 36·35, 2026-12-03)
+  // 누를 때마다 배율이 한 칸씩 부드럽게 바뀐다. 화면에 보이는 영역(안내 띠 위)의 가운데가 제자리에 머문다.
+  const LEVELS = STAGE1_LAYOUT.zoom.levels;
+  let level: number = LEVELS.indexOf(1);
+  let zoomRaf = 0;
+  const updateZoomButtons = (): void => {
+    shell.zoomIn.disabled = level >= LEVELS.length - 1;
+    shell.zoomOut.disabled = level <= 0;
+  };
+  const setZoomKeepingCenter = (z: number): void => {
+    const sc = shell.scroller;
+    const cx = vp.appW / 2;
+    const cy = (vp.appH - tickerHeight(vp.u) * vp.u) / 2;
+    const oldLeft = parseFloat(shell.stagePlane.style.left) || 0;
+    // 화면 가운데에 있던 점 (디자인 px)
+    const px = (sc.scrollLeft + cx - oldLeft) / (vp.u * zoom);
+    const py = (sc.scrollTop + cy) / (vp.u * zoom);
+    zoom = z;
+    const left = applyZoom(shell, stage, vp.u, zoom);
+    sc.scrollLeft = px * vp.u * zoom + left - cx;
+    sc.scrollTop = py * vp.u * zoom - cy;
+  };
+  const zoomTo = (nextLevel: number): void => {
+    if (interaction.isBusy() || clearTimer !== undefined) return;
+    level = Math.max(0, Math.min(LEVELS.length - 1, nextLevel));
+    updateZoomButtons();
+    cancelAnimationFrame(zoomRaf);
+    const from = zoom;
+    const to = LEVELS[level] ?? 1;
+    const t0 = performance.now();
+    const step = (now: number): void => {
+      const p = Math.min(1, (now - t0) / MOTION.zoom.duration);
+      const e = 1 - Math.pow(1 - p, 3); // ease-out
+      setZoomKeepingCenter(from + (to - from) * e);
+      if (p < 1) zoomRaf = requestAnimationFrame(step);
+    };
+    zoomRaf = requestAnimationFrame(step);
+  };
+  shell.zoomIn.addEventListener('click', () => zoomTo(level + 1));
+  shell.zoomOut.addEventListener('click', () => zoomTo(level - 1));
   relayout(vp);
   // 글꼴이 늦게 로드되면 안내 띠 문구 너비가 바뀌므로 한 번 더 맞춤
   void document.fonts.ready.then(() => relayout(vp));
@@ -136,6 +180,7 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
     relayout,
     destroy() {
       if (clearTimer !== undefined) window.clearTimeout(clearTimer);
+      cancelAnimationFrame(zoomRaf);
       unsubscribe();
       interaction.destroy();
     },

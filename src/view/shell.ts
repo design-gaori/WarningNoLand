@@ -7,11 +7,14 @@ import type { GameState, StageDef } from '../logic/types';
 import { ART_BOTTOM_INSET, ART_SCALE } from './coneArt';
 import { STAGE1_LAYOUT as L, sceneLayout } from './layout';
 import { MOTION } from './motion';
+import { DESIGN_W } from './viewport';
 
 import restartSvg from '../../assets/svg/figma/restart-button.svg?url';
 import buttonHoverSvg from '../../assets/svg/figma/button-hover.svg?url';
 import countConeSvg from '../../assets/svg/figma/count-cone.svg?url';
 import paperWebp from '../../assets/img/paper-texture.webp?url';
+import zoomInSvg from '../../assets/svg/figma/zoom-in.svg?url';
+import zoomOutSvg from '../../assets/svg/figma/zoom-out.svg?url';
 
 const figmaSvgs = import.meta.glob('../../assets/svg/figma/*.svg', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const figmaUrl = (name: string): string => {
@@ -76,6 +79,9 @@ export interface ShellRefs {
   readonly restart: HTMLButtonElement;
   /** BACK (Figma 7:194) → 스테이지 선택 */
   readonly back: HTMLButtonElement;
+  /** 격자 화면 확대(+)·축소(−) */
+  readonly zoomIn: HTMLButtonElement;
+  readonly zoomOut: HTMLButtonElement;
   readonly storage: HTMLElement;
   /** 드래그 중인 콘 그림을 띄우는 층 (보관함·보드 위, 종이 질감 아래) */
   readonly dragLayer: HTMLElement;
@@ -136,6 +142,18 @@ export function buildShell(app: HTMLElement, stage: StageDef, state: GameState):
   img(buttonHoverSvg, 'restart-bg button-hover-bg', back);
   el('span', 'restart-label', back).textContent = 'BACK';
 
+  // 확대·축소 (Figma Frame 36·35)
+  const zoomBtn = (svg: string, y: number, label: string): HTMLButtonElement => {
+    const b = el('button', 'zoom-button', hudTop);
+    b.type = 'button';
+    b.setAttribute('aria-label', label);
+    place(b, L.zoom.x, y, L.zoom.w, L.zoom.h);
+    img(svg, 'zoom-button-img', b);
+    return b;
+  };
+  const zoomIn = zoomBtn(zoomInSvg, L.zoom.inY, '크게 보기');
+  const zoomOut = zoomBtn(zoomOutSvg, L.zoom.outY, '작게 보기');
+
   const storage = el('div', 'storage', hudTop);
   place(storage, L.storage.x, L.storage.y, L.storage.w);
   for (const supply of stage.cones) {
@@ -160,7 +178,7 @@ export function buildShell(app: HTMLElement, stage: StageDef, state: GameState):
   const paper = el('div', 'paper', app);
   paper.style.backgroundImage = `url(${paperWebp})`;
 
-  return { scroller, scrollContent, stagePlane, board, restart, back, storage, dragLayer, tickerTrack };
+  return { scroller, scrollContent, stagePlane, board, restart, back, zoomIn, zoomOut, storage, dragLayer, tickerTrack };
 }
 
 /** Figma에서 첫 문구가 시작하는 x (Frame 13, 1:645 — 2026-11-26 수정본) */
@@ -210,12 +228,32 @@ export function cardScale(viewHDesign: number, tickerH: number, cardCount: numbe
 }
 
 /** 창 크기가 바뀔 때: 안내 띠 높이, 보관 카드 크기, 스크롤 길이를 다시 맞춘다 */
-export function relayoutShell(app: HTMLElement, refs: ShellRefs, stage: StageDef, u: number, viewHDesign: number): void {
+export function relayoutShell(app: HTMLElement, refs: ShellRefs, stage: StageDef, u: number, viewHDesign: number, zoom = 1): void {
   const tickerH = tickerHeight(u);
-  const contentH = contentHeight(stage, tickerH);
   app.style.setProperty('--ticker-h', String(tickerH));
   app.style.setProperty('--card-s', String(cardScale(viewHDesign, tickerH, stage.cones.length)));
-  refs.stagePlane.style.height = `${contentH}px`;
-  refs.scrollContent.style.height = `${contentH * u}px`;
+  applyZoom(refs, stage, u, zoom);
   layoutTicker(refs.tickerTrack); // 글자 크기가 바뀌면 묶음 너비도 바뀜
+}
+
+/**
+ * 격자 화면(스크롤 면: 구름·보드·점) 확대 배율 적용.
+ * - 확대: 스크롤 면이 화면보다 넓어지면 옆으로도 스크롤된다
+ * - 축소: 면이 화면보다 좁아지면 가로 가운데에 둔다
+ * 스크롤 위치는 바꾸지 않는다(기준점 유지는 호출하는 쪽에서)
+ * @returns 면의 왼쪽 여백(화면 px)
+ */
+export function applyZoom(refs: ShellRefs, stage: StageDef, u: number, zoom: number): number {
+  const tickerH = tickerHeight(u);
+  const contentH = contentHeight(stage, tickerH);
+  const viewW = DESIGN_W * u;
+  const planeW = viewW * zoom;
+  const left = Math.max(0, (viewW - planeW) / 2);
+  refs.stagePlane.style.height = `${contentH}px`;
+  refs.stagePlane.style.left = `${left}px`;
+  refs.stagePlane.style.setProperty('--zoom', String(zoom));
+  // 아래 안내 띠 높이만큼은 확대와 상관없이 남긴다(마지막 땅이 띠에 가리지 않게)
+  refs.scrollContent.style.height = `${(contentH - tickerH) * u * zoom + tickerH * u}px`;
+  refs.scrollContent.style.width = `${Math.max(viewW, planeW)}px`;
+  return left;
 }

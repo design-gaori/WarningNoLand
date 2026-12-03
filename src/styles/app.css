@@ -50,8 +50,8 @@ body {
 .scroller {
   position: absolute;
   inset: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  /* 확대(+ 버튼)하면 옆으로도 넘친다 */
+  overflow: auto;
   scrollbar-width: none;
   /* 터치 스크롤은 interaction.ts가 직접 처리(휴대폰 세로 회전 대응). 휠·트랙패드는 그대로 */
   touch-action: none;
@@ -71,7 +71,8 @@ body {
   top: 0;
   left: 0;
   width: calc(var(--design-w) * 1px);
-  transform: scale(var(--u));
+  /* --zoom: 격자 화면 확대 배율 (shell.ts applyZoom) */
+  transform: scale(calc(var(--u) * var(--zoom, 1)));
   transform-origin: 0 0;
 }
 
@@ -169,6 +170,29 @@ body {
   background: none;
   cursor: pointer;
   font: inherit;
+}
+/* 격자 화면 확대·축소 (Figma Frame 36·35) */
+.zoom-button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform 120ms ease-out, opacity 150ms;
+}
+.zoom-button:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.zoom-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.zoom-button-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 .restart-bg {
   position: absolute;

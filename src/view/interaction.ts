@@ -35,6 +35,8 @@ export interface InteractionDeps {
   readonly dragLayer: HTMLElement;
   readonly boardScale: number;
   readonly getViewport: () => { vp: Viewport; winW: number };
+  /** 격자 화면 확대 배율 (+/− 버튼, 1 = Figma 크기) */
+  readonly getZoom: () => number;
   /** 바뀐 상태를 다시 그리기(드래그 중 숨길 콘 지정) */
   readonly rerender: (hiddenInstance?: string) => void;
   /** 안내 띠 높이(디자인 px) — 아래쪽 자동 스크롤 경계 */
@@ -136,7 +138,7 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
     if (!sess.ghost) return;
     const { vp, winW } = d.getViewport();
     const p = clientToApp(vp, winW, sess.lastX, sess.lastY);
-    const k = ART_SCALE * d.boardScale * vp.u; // SVG 내부 1 → 화면 px
+    const k = ART_SCALE * d.boardScale * vp.u * d.getZoom(); // SVG 내부 1 → 화면 px (확대 배율 포함)
     sess.ghost.style.left = `${p.x - sess.svgPoint.x * k}px`;
     sess.ghost.style.top = `${p.y - sess.svgPoint.y * k}px`;
     sess.ghost.style.width = `${sess.artW * k}px`;
@@ -188,11 +190,13 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
    * 직접 처리한다(손가락 이동 → 앱 좌표로 바꿔 세로 이동량만 사용). 손을 떼면 짧게 미끄러지며 멈춘다.
    * 마우스 휠·트랙패드는 브라우저 기본 스크롤 그대로.
    */
-  let pan: { pointerId: number; lastY: number; samples: { t: number; y: number }[] } | null = null;
+  // 확대 버튼(2026-12-03)으로 화면이 가로로도 넓어질 수 있어 가로 이동도 함께 처리한다.
+  // 마우스도 빈 곳을 끌면 화면이 움직인다(확대했을 때 휠만으로는 옆으로 가기 어려워서)
+  let pan: { pointerId: number; lastX: number; lastY: number; samples: { t: number; x: number; y: number }[] } | null = null;
   let inertiaRaf: number | undefined;
-  const appY = (e: PointerEvent): number => {
+  const appPt = (e: PointerEvent): { x: number; y: number } => {
     const { vp, winW } = d.getViewport();
-    return clientToApp(vp, winW, e.clientX, e.clientY).y;
+    return clientToApp(vp, winW, e.clientX, e.clientY);
   };
   const stopInertia = (): void => {
     if (inertiaRaf !== undefined) cancelAnimationFrame(inertiaRaf);
@@ -209,14 +213,17 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
     const first = recent[0];
     const last = recent[recent.length - 1];
     if (!first || !last || last.t === first.t) return;
-    let v = ((last.y - first.y) / (last.t - first.t)) * 16; // px / 프레임(약 16ms)
+    let vx = ((last.x - first.x) / (last.t - first.t)) * 16; // px / 프레임(약 16ms)
+    let v = ((last.y - first.y) / (last.t - first.t)) * 16;
     const step = (): void => {
-      if (Math.abs(v) < 0.5) {
+      if (Math.abs(v) < 0.5 && Math.abs(vx) < 0.5) {
         inertiaRaf = undefined;
         return;
       }
       d.scroller.scrollTop -= v;
+      d.scroller.scrollLeft -= vx;
       v *= 0.94;
+      vx *= 0.94;
       inertiaRaf = requestAnimationFrame(step);
     };
     inertiaRaf = requestAnimationFrame(step);
@@ -229,9 +236,9 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
     const artEl = findArt(e.target);
     if (!artEl) {
       // 콘이 아닌 곳의 터치 → 스크롤
-      if (e.pointerType !== 'mouse' && e.target instanceof Node && d.scroller.contains(e.target)) {
-        const y = appY(e);
-        pan = { pointerId: e.pointerId, lastY: y, samples: [{ t: performance.now(), y }] };
+      if (e.target instanceof Node && d.scroller.contains(e.target)) {
+        const { x, y } = appPt(e);
+        pan = { pointerId: e.pointerId, lastX: x, lastY: y, samples: [{ t: performance.now(), x, y }] };
         try {
           d.app.setPointerCapture(e.pointerId);
         } catch {
@@ -293,10 +300,12 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
 
   d.app.addEventListener('pointermove', (e) => {
     if (pan && e.pointerId === pan.pointerId) {
-      const y = appY(e);
+      const { x, y } = appPt(e);
       d.scroller.scrollTop -= y - pan.lastY;
+      d.scroller.scrollLeft -= x - pan.lastX;
+      pan.lastX = x;
       pan.lastY = y;
-      pan.samples.push({ t: performance.now(), y });
+      pan.samples.push({ t: performance.now(), x, y });
       if (pan.samples.length > 20) pan.samples.shift();
       return;
     }

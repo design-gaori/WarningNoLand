@@ -48,6 +48,11 @@ export const MOTION = {
     duration: 600,
   },
 
+  /** 격자 화면 확대·축소: 배율이 부드럽게 바뀌는 시간 (가정값) */
+  zoom: {
+    duration: 280,
+  },
+
   /** BACK·RESTART 마우스 올림: Figma hover(15:2) 색으로 바뀌는 시간 */
   buttonHover: {
     duration: 150,
