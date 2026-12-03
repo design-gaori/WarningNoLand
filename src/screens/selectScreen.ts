@@ -145,6 +145,13 @@ export function mountSelect(ctx: AppContext): Screen {
   app.replaceChildren();
   addSky(app);
 
+  // 흐린 점: 도로 아래 층 (사용자 요청 2026-12-03). 표지판과 함께 넘어간다
+  const dotPlane = addPlane(app);
+  dotPlane.style.height = '1080px';
+  const dotTrack = el('div', 'select-track', dotPlane);
+  place(dotTrack, 0, 0, TRACK_W, 1080);
+  for (const [x, y, d] of DOTS) addDot(dotTrack, x, y, d);
+
   // 땅 (Figma Group 30, 7:183): #424242, 높이 351. 한 가지 색이라 넘기지 않고 화면 아래에 고정
   el('div', 'select-road', app);
   // 하단 띠 (Rectangle 19, 57:8324): #474647, 높이 48. 이동 바가 이 위에 있음
@@ -153,10 +160,9 @@ export function mountSelect(ctx: AppContext): Screen {
   const plane = addPlane(app);
   plane.style.height = '1080px';
 
-  // 넘기는 면: 흐린 점 + 표지판
+  // 넘기는 면: 표지판 (흐린 점은 위 dotTrack, 도로 아래)
   const track = el('div', 'select-track', plane);
   place(track, 0, 0, TRACK_W, 1080);
-  for (const [x, y, d] of DOTS) addDot(track, x, y, d);
 
   // 표지판 층: 화면이 1920×1080보다 세로로 길면 늘어난 만큼 아래로 내려 기둥이 땅까지 닿게 한다
   // (사용자 수정, 2026-11-26). 흐린 점·BACK은 그대로 위쪽
@@ -240,6 +246,7 @@ export function mountSelect(ctx: AppContext): Screen {
   let anim = 0;
   const apply = (): void => {
     track.style.transform = `translateX(${-scrollX}px)`;
+    dotTrack.style.transform = track.style.transform;
     const t = MAX_SCROLL > 0 ? scrollX / MAX_SCROLL : 0;
     place(thumbHit, THUMB.minX + t * (THUMB.maxX - THUMB.minX), THUMB_HIT.y, THUMB.w, THUMB_HIT.h);
     thumbHit.setAttribute('aria-valuenow', String(Math.round(t * 100)));
