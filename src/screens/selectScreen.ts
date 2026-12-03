@@ -286,6 +286,58 @@ export function mountSelect(ctx: AppContext): Screen {
   addPaper(app);
 
   // 트랙패드·마우스 휠로도 넘기기 (가로·세로 휠 모두 좌우 이동으로)
+  // 배경 끌기 (사용자 요청, 2026-12-03): 표지판·버튼·이동 바가 아닌 곳을 누른 채 끌면 손을 따라 넘어가고,
+  // 손을 떼면 짧게 미끄러지며 멈춘다. 마우스·터치 모두
+  let bgDrag: { id: number; lastX: number; samples: { t: number; x: number }[] } | null = null;
+  let inertia = 0;
+  const onBgDown = (e: PointerEvent): void => {
+    if (drag || bgDrag) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target instanceof Element && e.target.closest('button, .select-thumb')) return;
+    cancelAnimationFrame(anim);
+    cancelAnimationFrame(inertia);
+    const x = designX(e);
+    bgDrag = { id: e.pointerId, lastX: x, samples: [{ t: performance.now(), x }] };
+    try {
+      app.setPointerCapture(e.pointerId);
+    } catch {
+      // 캡처할 수 없는 포인터는 캡처 없이 진행
+    }
+    app.dataset.panning = 'true';
+    e.preventDefault();
+  };
+  const onBgMove = (e: PointerEvent): void => {
+    if (!bgDrag || e.pointerId !== bgDrag.id) return;
+    const x = designX(e);
+    setScroll(scrollX - (x - bgDrag.lastX));
+    bgDrag.lastX = x;
+    bgDrag.samples.push({ t: performance.now(), x });
+    if (bgDrag.samples.length > 20) bgDrag.samples.shift();
+  };
+  const onBgUp = (e: PointerEvent): void => {
+    if (!bgDrag || e.pointerId !== bgDrag.id) return;
+    const now = performance.now();
+    const recent = bgDrag.samples.filter((q) => now - q.t < 100);
+    bgDrag = null;
+    delete app.dataset.panning;
+    const first = recent[0];
+    const last = recent[recent.length - 1];
+    if (e.type !== 'pointerup' || !first || !last || last.t === first.t) return;
+    let v = ((last.x - first.x) / (last.t - first.t)) * 16; // 디자인 px / 프레임
+    const step = (): void => {
+      if (Math.abs(v) < 0.5) return;
+      setScroll(scrollX - v);
+      v *= 0.94;
+      inertia = requestAnimationFrame(step);
+    };
+    inertia = requestAnimationFrame(step);
+  };
+  app.style.touchAction = 'none'; // 손가락 끌기를 브라우저 스크롤이 가로채지 않게
+  app.addEventListener('pointerdown', onBgDown);
+  app.addEventListener('pointermove', onBgMove);
+  app.addEventListener('pointerup', onBgUp);
+  app.addEventListener('pointercancel', onBgUp);
+
   const onWheel = (e: WheelEvent): void => {
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (d === 0) return;
@@ -314,6 +366,13 @@ export function mountSelect(ctx: AppContext): Screen {
     destroy() {
       cancelAnimationFrame(anim);
       app.removeEventListener('wheel', onWheel);
+      app.removeEventListener('pointerdown', onBgDown);
+      app.removeEventListener('pointermove', onBgMove);
+      app.removeEventListener('pointerup', onBgUp);
+      app.removeEventListener('pointercancel', onBgUp);
+      cancelAnimationFrame(inertia);
+      delete app.dataset.panning;
+      app.style.touchAction = '';
     },
   };
 }

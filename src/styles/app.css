@@ -851,3 +851,16 @@ body {
   transform-origin: 50% 50%;
   will-change: transform, opacity;
 }
+
+/* 메인 크레딧 (Figma 87:68). 위치·크기는 mainScreen.ts fit */
+.main-credit {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 스테이지 선택: 배경을 끄는 중 (selectScreen.ts) */
+#app[data-panning='true'] {
+  cursor: grabbing;
+}

@@ -10,6 +10,7 @@ import manifest from '../../assets/manifest.json';
 import mainBoardSvg from '../../assets/svg/figma/main-board.svg?url';
 import mainStartSvg from '../../assets/svg/figma/main-start.svg?url';
 import mainStartShadowSvg from '../../assets/svg/figma/main-start-shadow.svg?url';
+import creditSvg from '../../assets/svg/figma/main-credit.svg?url';
 import type { AppContext, Screen } from '../app/types';
 import { MOTION } from '../view/motion';
 import type { Viewport } from '../view/viewport';
@@ -168,6 +169,10 @@ export function mountMain(ctx: AppContext): Screen {
   shadow.style.setProperty('--float-amp', `${MOTION.startFloat.amplitude}px`);
   shadow.style.animationDuration = `${MOTION.startFloat.period}ms`;
 
+  // 크레딧 (Figma 87:68, 2026-12-03 추가): 프레임 (41, 42) 190.256 × 62.015, 글자를 그림(SVG)으로 받음.
+  // 화면이 넓어 프레임이 가운데로 모여도 창의 왼쪽 위 모서리에 붙어 있게 판(plane) 밖에 둔다(가정)
+  const credit = img(creditSvg, 'main-credit', app);
+  credit.alt = '© 2026. 가오리 designgaori@gmail.com @design_gaori';
   addPaper(app);
 
   /**
@@ -185,6 +190,10 @@ export function mountMain(ctx: AppContext): Screen {
     const offsetY = tall ? 0 : (vp.appH - 1080 * s) / 2;
     plane.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${s})`;
     shadowLayer.style.transform = plane.style.transform;
+    credit.style.left = `${41 * s}px`;
+    credit.style.top = `${42 * s}px`;
+    credit.style.width = `${190.256 * s}px`;
+    credit.style.height = `${62.0154 * s}px`;
   };
   fit(ctx.viewport().vp);
 
