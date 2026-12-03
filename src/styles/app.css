@@ -34,6 +34,8 @@ body {
   left: 0;
   transform-origin: 0 0;
   overflow: hidden;
+  /* hidden은 포커스·휠 등으로 틀 자체가 몰래 스크롤될 수 있어(노트북에서 아래가 잘림) clip으로 막는다 */
+  overflow: clip;
   isolation: isolate;
 }
 
@@ -510,7 +512,8 @@ body {
 }
 .select-band {
   height: calc(48px * var(--u));
-  background: #474647;
+  /* Figma에서는 이 띠가 종이 질감 위에 있어 #474647로 보였음. 여기서는 질감 아래라 도로와 같은 색으로 맞춘다 */
+  background: #424242;
 }
 /* 넘기는 면 (흐린 점·표지판) */
 .select-track {

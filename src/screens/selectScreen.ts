@@ -279,17 +279,30 @@ export function mountSelect(ctx: AppContext): Screen {
 
   addPaper(app);
 
+  // 트랙패드·마우스 휠로도 넘기기 (가로·세로 휠 모두 좌우 이동으로)
+  const onWheel = (e: WheelEvent): void => {
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (d === 0) return;
+    cancelAnimationFrame(anim);
+    const px = e.deltaMode === 1 ? d * 40 : e.deltaMode === 2 ? d * 800 : d;
+    setScroll(scrollX + px / ctx.viewport().vp.u);
+    e.preventDefault();
+  };
+  app.addEventListener('wheel', onWheel, { passive: false });
+
   const fit = (vp: Viewport): void => {
-    const extra = Math.max(0, vp.viewHDesign - 1080); // 디자인 px
-    const shift = extra > 0 ? `translateY(${extra}px)` : '';
-    signLayer.style.transform = shift;
-    bottom.style.transform = shift;
+    const diff = vp.viewHDesign - 1080; // 디자인 px. 음수 = 1920×1080보다 세로가 짧은 화면(노트북 등)
+    // 표지판: 세로로 긴 화면에서만 내려 기둥이 땅에 닿게 한다. 짧은 화면에서는 그대로(기둥 아래만 가려짐)
+    signLayer.style.transform = diff > 0 ? `translateY(${diff}px)` : '';
+    // 화살표·이동 바: 땅·하단 띠와 함께 항상 화면 아래 끝에 붙인다
+    bottom.style.transform = diff !== 0 ? `translateY(${diff}px)` : '';
   };
   fit(ctx.viewport().vp);
   return {
     relayout: fit,
     destroy() {
       cancelAnimationFrame(anim);
+      app.removeEventListener('wheel', onWheel);
     },
   };
 }
