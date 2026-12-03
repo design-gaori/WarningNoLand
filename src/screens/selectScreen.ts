@@ -18,6 +18,9 @@ import starInner from '../../assets/svg/figma/select-star-inner.svg?url';
 // Polygon 5·6은 coneshow 화살표와 같은 그림(위쪽 삼각형)을 ∓90° 돌린 것
 import arrowSvg from '../../assets/svg/figma/coneshow-arrow.svg?url';
 import thumbSvg from '../../assets/svg/figma/select-scroll-thumb.svg?url';
+import poopFill from '../../assets/svg/figma/select-poop-fill.svg?url';
+import poopOuter from '../../assets/svg/figma/select-poop-outer.svg?url';
+import poopInner from '../../assets/svg/figma/select-poop-inner.svg?url';
 import type { AppContext, Screen } from '../app/types';
 import { STAGES } from '../game/stages';
 import { addDiamondButton, addDot, addPaper, addPlane, addSky, el, img, place } from './common';
@@ -32,10 +35,10 @@ const DOTS = [
 
 /**
  * 넘기는 면의 오른쪽 끝 (디자인 px). Figma에는 끝이 정해져 있지 않아,
- * Stage 4 표지판 오른쪽 여백 = 도감 표지판 왼쪽 여백(107)이 되는 곳까지로 둔다(가정).
+ * 마지막 표지판(Special Stage, Frame 37) 오른쪽 여백 = 도감 표지판 왼쪽 여백(107)이 되는 곳까지로 둔다(가정).
  * → 2076 + 537.94 + 107 = 2720.94, 최대 이동 = 800.94
  */
-const TRACK_W = 2076 + 537.94 + 107;
+const TRACK_W = 2627 + 477 + 107;
 const MAX_SCROLL = TRACK_W - 1920;
 
 /** 이동 바 (Figma Vector 1, 7:185): 길이 630, 두께 12, 화면 y 1056. 움직이는 범위 = 왼쪽 69 ~ 오른쪽 69 */
@@ -60,7 +63,8 @@ interface SignSlot {
   readonly frame: { x: number; y: number; w: number; h: number };
   readonly pole: { x: number; y: number; w: number; h: number };
   readonly shapes: readonly Shape[];
-  readonly label: { cx: number; top: number; w: number; h: number };
+  /** lines: 표지판에 고정된 여러 줄 글자(없으면 스테이지 이름) */
+  readonly label: { cx: number; top: number; w: number; h: number; lines?: readonly string[] };
 }
 
 /** Figma 표지판 자리 (프레임 안 좌표) */
@@ -101,6 +105,17 @@ export const SLOTS: readonly SignSlot[] = [
       { kind: 'rotated', src: starInner, x: 29.04, y: 29.04, box: 479.854, imgW: 391.8, deg: -15 },
     ],
     label: { cx: 268.9, top: 226.65, w: 280, h: 91 },
+  },
+  {
+    // Stage 5: Frame 37 (2627, 58) 477 × 945.5, 똥 모양 "Special Stage" (2026-12-03)
+    frame: { x: 2627, y: 58, w: 477, h: 945.5 },
+    pole: { x: 214, y: 328.5, w: 50, h: 617 },
+    shapes: [
+      { kind: 'img', src: poopFill, x: 34, y: 57, w: 410, h: 402, inset: { t: 0, r: 0, b: 0, l: 0 } }, // Union 89:7492
+      { kind: 'img', src: poopOuter, x: 0, y: 0, w: 477, h: 492, inset: { t: 0, r: 0, b: 0, l: 0 } }, // Union (Stroke) 89:7491
+      { kind: 'img', src: poopInner, x: 34.03, y: 56.98, w: 409.625, h: 401.951, inset: { t: -4.32, r: -1.46, b: -1.49, l: -1.46 } }, // Union 89:7480
+    ],
+    label: { cx: 239.5, top: 261.5, w: 280, h: 162, lines: ['Special', 'Stage'] }, // 89:7454
   },
 ];
 
@@ -168,9 +183,11 @@ export function mountSelect(ctx: AppContext): Screen {
     place(sign, slot.frame.x, slot.frame.y, slot.frame.w, slot.frame.h);
     place(el('div', 'sign-pole', sign), slot.pole.x, slot.pole.y, slot.pole.w, slot.pole.h);
     for (const s of slot.shapes) addShape(sign, s);
-    const label = el('span', 'sign-label', sign);
+    const lines = slot.label.lines;
+    const label = el('span', lines ? 'sign-label sign-label-multi' : 'sign-label', sign);
     place(label, slot.label.cx - slot.label.w / 2, slot.label.top, slot.label.w, slot.label.h);
-    label.textContent = stage?.name ?? `Stage ${i + 1}`;
+    if (lines) lines.forEach((t, j) => label.append(...(j ? [document.createElement('br'), t] : [t])));
+    else label.textContent = stage?.name ?? `Stage ${i + 1}`;
     if (stage) {
       sign.addEventListener('click', () => ctx.navigate({ name: 'stage', stageId: stage.id }));
     } else {

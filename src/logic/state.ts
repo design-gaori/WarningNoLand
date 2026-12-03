@@ -9,7 +9,9 @@ export type ActionResult =
 export function createInitialState(rules: Rules): GameState {
   const storage: Record<string, number> = {};
   for (const s of rules.stage.cones) storage[s.coneId] = (storage[s.coneId] ?? 0) + s.count;
-  return { placed: [], storage, nextInstance: 1 };
+  // 고정 콘(똥 콘 등)은 처음부터 보드에 있다. 리셋해도 그대로
+  const placed = (rules.stage.fixed ?? []).map((f, i) => ({ instanceId: `f${i + 1}`, coneId: f.coneId, anchor: f.anchor, fixed: true }));
+  return { placed, storage, nextInstance: 1 };
 }
 
 /** 리셋 버튼 (4-12) — 모든 콘을 보관함으로 */
@@ -37,6 +39,7 @@ export function placeFromStorage(rules: Rules, state: GameState, coneId: string,
 export function moveCone(rules: Rules, state: GameState, instanceId: string, anchor: Cell): ActionResult {
   const pc = state.placed.find((p) => p.instanceId === instanceId);
   if (!pc) return { ok: false, state, reason: 'unknown-instance' };
+  if (pc.fixed) return { ok: false, state, reason: 'fixed' };
   const check = checkPlacement(rules, state, pc.coneId, anchor, instanceId);
   if (!check.ok) return { ok: false, state, reason: check.reason };
   return {
@@ -89,6 +92,7 @@ export function dropCone(rules: Rules, state: GameState, source: DropSource, anc
 export function returnToStorage(state: GameState, instanceId: string): ActionResult {
   const pc = state.placed.find((p) => p.instanceId === instanceId);
   if (!pc) return { ok: false, state, reason: 'unknown-instance' };
+  if (pc.fixed) return { ok: false, state, reason: 'fixed' };
   return {
     ok: true,
     state: {

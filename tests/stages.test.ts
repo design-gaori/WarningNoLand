@@ -4,7 +4,7 @@
  * 화면 값(디자인 px)은 Figma stage1 배치(view/layout.ts)를 기준으로 한다.
  */
 import { describe, expect, it } from 'vitest';
-import { isConnected } from '../src/logic/connection';
+import { isConnected, touchesFixed } from '../src/logic/connection';
 import { areNeighbors, BASE_CELL, cellKey, cellToScreen } from '../src/logic/grid';
 import { createRules } from '../src/logic/placement';
 import { createInitialState, placeFromStorage } from '../src/logic/state';
@@ -13,15 +13,16 @@ import { STAGE1_LAYOUT as L, sceneLayout } from '../src/view/layout';
 import { parseStage } from '../src/logic/data';
 import type { StageDef } from '../src/logic/types';
 import { SLOTS } from '../src/screens/selectScreen';
+import { boardScaleOf, sceneWidth } from '../src/view/shell';
 
 const files = Object.keys(import.meta.glob('../data/stages/*.json'));
 const pieceFiles = new Set(Object.keys(import.meta.glob('../assets/svg/piece/*.svg', { query: '?raw' })));
 const iconFiles = new Set(Object.keys(import.meta.glob('../assets/svg/icon/*.svg', { query: '?raw' })));
-const BOARD_SCALE = L.board.figmaCellW / BASE_CELL.width;
 
 /** 칸 마름모의 바운딩 박스 (디자인 px, 1920 기준) */
 function tileBox(stage: StageDef, c: { col: number; row: number }) {
   const { board } = sceneLayout(stage); // 스테이지별 보드 위치(scene), 없으면 stage1
+  const BOARD_SCALE = boardScaleOf(stage); // 스테이지별 칸 크기(scene.cellW), 없으면 stage1
   const p = cellToScreen(c, { x: 0, y: 0 });
   const cx = board.originX + p.x * BOARD_SCALE;
   const cy = board.originY + p.y * BOARD_SCALE;
@@ -68,11 +69,13 @@ function screenChecks(stage: StageDef): void {
     for (const c of allCells) expect(c.col + c.row, cellKey(c)).toBeGreaterThanOrEqual(top);
   });
 
-  it(`보드가 화면 안: 왼쪽 끝 ≥ 0, 오른쪽 끝 ≤ 보관 카드 시작(${L.storage.x}) (디자인 px)`, () => {
+  // 스크롤 면이 넓은 스테이지(scene.width)는 오른쪽 끝 기준도 그만큼 넓어진다: 면 오른쪽 끝에서 보관 카드 폭(1920 − 1587)을 뺀 곳
+  const rightLimit = sceneWidth(stage) - (1920 - L.storage.x);
+  it(`보드가 화면 안: 왼쪽 끝 ≥ 0, 오른쪽 끝 ≤ 보관 카드 시작(${rightLimit}) (디자인 px)`, () => {
     for (const c of allCells) {
       const b = tileBox(stage, c);
       expect(b.l, `칸 ${cellKey(c)} 왼쪽`).toBeGreaterThanOrEqual(0);
-      expect(b.r, `칸 ${cellKey(c)} 오른쪽`).toBeLessThanOrEqual(L.storage.x);
+      expect(b.r, `칸 ${cellKey(c)} 오른쪽`).toBeLessThanOrEqual(rightLimit);
     }
   });
 
@@ -121,6 +124,7 @@ describe.each(STAGES.map((s) => [s.id, s] as const))('%s', (_id, stage) => {
       s = r.state;
     }
     expect(isConnected(rules, s)).toBe(true);
+    expect(touchesFixed(rules, s), '예시 해답이 똥 칸에 맞닿으면 Game Over').toBe(false);
   });
 
   it('처음 상태(콘 없음)에서는 연결되지 않는다 — 놓기도 전에 Game Clear가 뜨지 않게', () => {

@@ -257,7 +257,7 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
     } else {
       const instanceId = artEl.dataset.instanceId ?? '';
       const pc = store.getState().placed.find((p) => p.instanceId === instanceId);
-      if (!pc) return;
+      if (!pc || pc.fixed) return; // 고정 콘(똥 콘)은 옮길 수 없음
       coneId = pc.coneId;
       source = { from: 'board', instanceId };
     }

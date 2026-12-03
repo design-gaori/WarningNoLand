@@ -26,11 +26,16 @@ const figmaUrl = (name: string): string => {
 /** 보드 배율: Figma 격자 칸 가로 ÷ 기준 칸 가로 */
 export const BOARD_SCALE = L.board.figmaCellW / BASE_CELL.width;
 
+/** 스테이지별 보드 배율: 데이터 scene.cellW(칸 가로, 디자인 px)가 있으면 그 크기, 없으면 Figma stage1 칸 */
+export function boardScaleOf(stage: { readonly scene?: { readonly cellW?: number } }): number {
+  return (stage.scene?.cellW ?? L.board.figmaCellW) / BASE_CELL.width;
+}
+
 /**
  * 땅 그림의 칸 중심 → 그림 아래 끝 거리(디자인 px).
  * 그림 아래 끝(SVG 아래 −0.48)은 칸 마름모의 아래 꼭짓점에 맞춰진다(view/coneArt.ts).
  */
-const TILE_BOTTOM_FROM_CENTER = (BASE_CELL.height / 2 + ART_BOTTOM_INSET * ART_SCALE) * BOARD_SCALE;
+const tileBottomFromCenter = (scale: number): number => (BASE_CELL.height / 2 + ART_BOTTOM_INSET * ART_SCALE) * scale;
 
 /**
  * 안내 띠 높이(디자인 px). Figma: 띠 48, 글자 20 → 글자 위아래 여백 14씩.
@@ -43,8 +48,9 @@ export function tickerHeight(u: number): number {
 
 /** 스크롤 세로 길이(디자인 px): 도착 땅 아래 끝 + 하단 여백(Q31) + 안내 띠 */
 export function contentHeight(stage: StageDef, tickerH: number = L.ticker.h): number {
-  const ends = stage.end.map((c) => cellToScreen(c, { x: 0, y: 0 }).y * BOARD_SCALE + sceneLayout(stage).board.originY);
-  const endBottom = Math.max(...ends) + TILE_BOTTOM_FROM_CENTER;
+  const scale = boardScaleOf(stage);
+  const ends = stage.end.map((c) => cellToScreen(c, { x: 0, y: 0 }).y * scale + sceneLayout(stage).board.originY);
+  const endBottom = Math.max(...ends) + tileBottomFromCenter(scale);
   return Math.ceil(endBottom + 48 + tickerH);
 }
 
@@ -116,7 +122,7 @@ export function buildShell(app: HTMLElement, stage: StageDef, state: GameState):
   const boardLayer = el('div', 'board-layer', stagePlane);
   place(boardLayer, scene.board.originX, scene.board.originY);
   const board = el('div', 'board', boardLayer);
-  board.style.transform = `scale(${BOARD_SCALE})`;
+  board.style.transform = `scale(${boardScaleOf(stage)})`;
   // 보드 내용(격자·땅·콘)은 view/board.ts가 이 요소 안에 SVG로 그린다
 
   for (const d of scene.dots) {
@@ -189,11 +195,11 @@ const TICKER_START_X = 315.5;
  * 묶음 하나 너비만큼 왼쪽으로 이동하는 애니메이션을 끝없이 반복한다(이음매 없음).
  * 시작 위치는 Figma와 같다(첫 문구 x 315.5).
  */
-function layoutTicker(track: HTMLElement): void {
+function layoutTicker(track: HTMLElement, texts: StageDef['ticker'] = L.ticker.texts): void {
   const make = (): HTMLElement => {
     const g = document.createElement('div');
     g.className = 'ticker-group';
-    for (const t of L.ticker.texts) {
+    for (const t of texts ?? L.ticker.texts) {
       const s = document.createElement('span');
       s.className = `ticker-text ticker-text-${t.lang}`;
       s.textContent = t.text;
@@ -227,13 +233,18 @@ export function cardScale(viewHDesign: number, tickerH: number, cardCount: numbe
   return Math.max(0.1, Math.min(1, fit(1080, L.ticker.h), fit(viewHDesign, tickerH)));
 }
 
+/** 스크롤 면 가로(디자인 px): 스테이지 데이터 scene.width, 없으면 화면 폭(1920) */
+export function sceneWidth(stage: StageDef): number {
+  return Math.max(DESIGN_W, stage.scene?.width ?? DESIGN_W);
+}
+
 /** 창 크기가 바뀔 때: 안내 띠 높이, 보관 카드 크기, 스크롤 길이를 다시 맞춘다 */
 export function relayoutShell(app: HTMLElement, refs: ShellRefs, stage: StageDef, u: number, viewHDesign: number, zoom = 1): void {
   const tickerH = tickerHeight(u);
   app.style.setProperty('--ticker-h', String(tickerH));
   app.style.setProperty('--card-s', String(cardScale(viewHDesign, tickerH, stage.cones.length)));
   applyZoom(refs, stage, u, zoom);
-  layoutTicker(refs.tickerTrack); // 글자 크기가 바뀌면 묶음 너비도 바뀜
+  layoutTicker(refs.tickerTrack, stage.ticker); // 글자 크기가 바뀌면 묶음 너비도 바뀜
 }
 
 /**
@@ -247,7 +258,9 @@ export function applyZoom(refs: ShellRefs, stage: StageDef, u: number, zoom: num
   const tickerH = tickerHeight(u);
   const contentH = contentHeight(stage, tickerH);
   const viewW = DESIGN_W * u;
-  const planeW = viewW * zoom;
+  const sceneW = sceneWidth(stage);
+  const planeW = sceneW * u * zoom;
+  refs.stagePlane.style.width = `${sceneW}px`;
   const left = Math.max(0, (viewW - planeW) / 2);
   refs.stagePlane.style.height = `${contentH}px`;
   refs.stagePlane.style.left = `${left}px`;

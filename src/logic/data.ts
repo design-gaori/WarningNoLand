@@ -9,8 +9,12 @@ function toScene(v: unknown, where: string): StageScene {
     return x;
   };
   if (!Array.isArray(s?.clouds) || !Array.isArray(s?.dots)) throw new Error(`${where}: clouds, dots 배열이 필요합니다`);
+  const cellW = (s as { cellW?: unknown }).cellW;
+  const width = (s as { width?: unknown }).width;
   return {
     board: { x: num(s.board?.x, 'board.x'), y: num(s.board?.y, 'board.y') },
+    ...(cellW !== undefined ? { cellW: num(cellW, 'cellW') } : {}),
+    ...(width !== undefined ? { width: num(width, 'width') } : {}),
     clouds: s.clouds.map((c, i) => {
       const x = c as Record<string, unknown>;
       if (x.flip !== 'y' && x.flip !== 'xy') throw new Error(`${where}.clouds[${i}].flip: "y" 또는 "xy"`);
@@ -102,6 +106,46 @@ export function parseStage(json: unknown, cones: readonly ConeDef[]): StageDef {
     });
   }
 
+  // 고정 콘: 있는 콘이어야 하고, 모든 칸이 격자 안이며 서로 겹치지 않아야 한다
+  let fixed: PlacementSpec[] | undefined;
+  if (r.fixed !== undefined) {
+    if (!Array.isArray(r.fixed)) throw new Error(`${where}.fixed: 배열이어야 합니다`);
+    const byId = new Map(cones.map((c) => [c.id, c]));
+    const grid = new Set(cells.map(cellKey));
+    const used = new Set<string>();
+    fixed = r.fixed.map((p, i) => {
+      const x = p as { coneId?: unknown; anchor?: unknown };
+      const cone = typeof x.coneId === 'string' ? byId.get(x.coneId) : undefined;
+      if (!cone) throw new Error(`${where}.fixed[${i}]: 없는 콘 ${String(x.coneId)}`);
+      const anchor = toCell(x.anchor, `${where}.fixed[${i}].anchor`);
+      for (const c of cone.pattern) {
+        const k = cellKey({ col: anchor.col + c.col, row: anchor.row + c.row });
+        if (!grid.has(k)) throw new Error(`${where}.fixed[${i}]: 격자 밖 칸 ${k}`);
+        if (used.has(k)) throw new Error(`${where}.fixed[${i}]: 다른 고정 콘과 겹치는 칸 ${k}`);
+        used.add(k);
+      }
+      return { coneId: cone.id, anchor };
+    });
+  }
+
+  let info: { title: string; lines: string[] } | undefined;
+  if (r.info !== undefined) {
+    const x = r.info as { title?: unknown; lines?: unknown };
+    if (typeof x?.title !== 'string' || !Array.isArray(x.lines) || !x.lines.every((l) => typeof l === 'string')) {
+      throw new Error(`${where}.info: { "title": "...", "lines": ["..."] } 형식이어야 합니다`);
+    }
+    info = { title: x.title, lines: x.lines as string[] };
+  }
+
+  let ticker: { text: string; lang: 'ko' | 'en' }[] | undefined;
+  if (r.ticker !== undefined) {
+    const t = r.ticker as { text?: unknown; lang?: unknown }[];
+    if (!Array.isArray(t) || t.length === 0 || !t.every((x) => typeof x?.text === 'string' && (x.lang === 'ko' || x.lang === 'en'))) {
+      throw new Error(`${where}.ticker: [{ "text": "...", "lang": "ko" | "en" }] 형식이어야 합니다`);
+    }
+    ticker = t.map((x) => ({ text: x.text as string, lang: x.lang as 'ko' | 'en' }));
+  }
+
   let sky: StageSky | undefined;
   if (r.sky !== undefined) {
     const x = r.sky as { top?: unknown; bottom?: unknown };
@@ -118,6 +162,9 @@ export function parseStage(json: unknown, cones: readonly ConeDef[]): StageDef {
     end,
     islands,
     cones: supply,
+    ...(fixed ? { fixed } : {}),
+    ...(info ? { info } : {}),
+    ...(ticker ? { ticker } : {}),
     ...(exampleSolution ? { exampleSolution } : {}),
     ...(sky ? { sky } : {}),
     ...(r.scene !== undefined ? { scene: toScene(r.scene, `${where}.scene`) } : {}),

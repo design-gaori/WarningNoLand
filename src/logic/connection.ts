@@ -1,11 +1,19 @@
 import { cellKey, neighbors } from './grid';
-import { occupancy, type Rules } from './placement';
+import { patternCells, type Rules } from './placement';
 import type { Cell, GameState } from './types';
 
-/** 채워진 칸 = 땅(시작·도착·섬) 칸 + 콘이 차지한 칸 (5-3) */
+/**
+ * 채워진 칸 = 땅(시작·도착·섬) 칸 + 콘이 차지한 칸 (5-3).
+ * 고정 콘(똥 콘)이 차지한 칸은 넣지 않는다 — 장애물이라 연결에 치지 않음(2026-12-03 사용자 답변)
+ */
 export function filledKeys(rules: Rules, state: GameState): Set<string> {
   const set = new Set(rules.landKeys);
-  for (const k of occupancy(rules, state).keys()) set.add(k);
+  for (const pc of state.placed) {
+    if (pc.fixed) continue;
+    const cone = rules.cones.get(pc.coneId);
+    if (!cone) continue;
+    for (const c of patternCells(cone, pc.anchor)) set.add(cellKey(c));
+  }
   return set;
 }
 
@@ -68,4 +76,27 @@ export function findPath(rules: Rules, state: GameState): Cell[] | null {
   const path: Cell[] = [];
   for (let k: string | null = best; k !== null; k = prev.get(k) ?? null) path.unshift(parseKey(k));
   return path;
+}
+
+/**
+ * Special Stage 실패 판정 (2026-12-03 사용자 요청): 사람 콘이 차지한 칸이 고정 콘(똥 콘) 칸과
+ * 맞닿으면(변을 공유하는 이웃, 연결 판정과 같은 기준) true. 고정 콘이 없는 스테이지는 항상 false.
+ */
+export function touchesFixed(rules: Rules, state: GameState): boolean {
+  const fixedKeys = new Set<string>();
+  for (const pc of state.placed) {
+    if (!pc.fixed) continue;
+    const cone = rules.cones.get(pc.coneId);
+    if (cone) for (const c of patternCells(cone, pc.anchor)) fixedKeys.add(cellKey(c));
+  }
+  if (fixedKeys.size === 0) return false;
+  for (const pc of state.placed) {
+    if (pc.fixed) continue;
+    const cone = rules.cones.get(pc.coneId);
+    if (!cone) continue;
+    for (const c of patternCells(cone, pc.anchor)) {
+      if (neighbors(c).some((n) => fixedKeys.has(cellKey(n)))) return true;
+    }
+  }
+  return false;
 }

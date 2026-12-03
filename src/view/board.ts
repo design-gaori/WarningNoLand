@@ -11,6 +11,7 @@ import { artRect } from './coneArt';
 import type { ViewConfig } from './config';
 import { sortForDrawing } from './depth';
 import { MOTION } from './motion';
+import { STAGE1_LAYOUT } from './layout';
 import { clientToSvg, type ToApp } from './svgPoint';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -90,7 +91,7 @@ export interface BoardView {
 }
 
 /**
- * @param boardScale 보드 → 디자인 px 배율. 격자선 굵기(Figma 3px)를 보드 단위로 바꾸는 데만 쓴다.
+ * @param boardScale 보드 → 디자인 px 배율 (지금은 쓰지 않음: 격자선은 stage1 기준 굵기를 칸 크기에 비례시켜 그림)
  * @param toApp 브라우저 좌표 → 앱 좌표(#app 회전 되돌리기). 생략하면 회전 없음으로 본다
  */
 export function createBoardView(
@@ -125,7 +126,9 @@ export function createBoardView(
   host.appendChild(root);
 
   // 격자선 (G-6): Figma — 흰색 3px 테두리, 채우기 없음. 빈 칸과 땅 칸 모두
-  const grid = svg('g', { class: 'grid', fill: 'none', stroke: '#ffffff', 'stroke-width': 3 / boardScale, 'stroke-miterlimit': 10 }, root);
+  // 선 굵기: Figma stage1 칸(236.121)에서 3px. 칸이 작은 스테이지(stage5 150)는 칸에 맞춰 같이 가늘어짐 (사용자 요청 2026-12-03)
+  const gridStroke = (3 * BASE_CELL.width) / STAGE1_LAYOUT.board.figmaCellW;
+  const grid = svg('g', { class: 'grid', fill: 'none', stroke: '#ffffff', 'stroke-width': gridStroke, 'stroke-miterlimit': 10 }, root);
   if (!config.showGridLines) grid.setAttribute('display', 'none');
   for (const c of [...stage.cells, ...lands]) svg('polygon', { points: diamondPoints(c) }, grid);
 
@@ -160,14 +163,14 @@ export function createBoardView(
     },
     async render(state, hiddenInstance) {
       const seq = ++renderSeq;
-      const items: { cells: Cell[]; art: Promise<ArtSource>; kind: 'land' | 'cone'; id: string }[] = [];
+      const items: { cells: Cell[]; art: Promise<ArtSource>; kind: 'land' | 'cone'; id: string; fixed?: boolean }[] = [];
       for (const c of [...stage.start, ...stage.end]) {
         items.push({ cells: [c], art: loadArt('icon', LAND_ART), kind: 'land', id: `land-${c.col}-${c.row}` });
       }
       for (const pc of state.placed) {
         const cone = rules.cones.get(pc.coneId);
         if (!cone) continue;
-        items.push({ cells: patternCells(cone, pc.anchor), art: loadArt('piece', cone.id), kind: 'cone', id: pc.instanceId });
+        items.push({ cells: patternCells(cone, pc.anchor), art: loadArt('piece', cone.id), kind: 'cone', id: pc.instanceId, fixed: pc.fixed });
       }
       const sorted = sortForDrawing(items);
       const arts = await Promise.all(sorted.map((i) => i.art));
@@ -177,7 +180,8 @@ export function createBoardView(
         const art = arts[i] as ArtSource;
         const r = artRect(item.cells, art.w, art.h);
         const node = cloneArt(art, r.x, r.y, r.w, r.h);
-        node.setAttribute('class', `art art-${item.kind}`);
+        // 고정 콘(똥 콘): 잡을 수 없는 그림 (art-fixed, 누르면 아래 화면이 끌림)
+        node.setAttribute('class', item.fixed ? 'art art-fixed' : `art art-${item.kind}`);
         node.dataset.objectId = item.id;
         if (item.kind === 'cone') node.dataset.instanceId = item.id;
         if (item.id === hiddenInstance) node.style.visibility = 'hidden';

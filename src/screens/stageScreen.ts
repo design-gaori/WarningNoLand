@@ -10,17 +10,18 @@ import type { AppContext, Screen } from '../app/types';
 import { createStore } from '../game/store';
 import { createRules } from '../logic/placement';
 import { createInitialState } from '../logic/state';
+import { touchesFixed } from '../logic/connection';
 import type { StageDef } from '../logic/types';
 import { createBoardView } from '../view/board';
 import { readViewConfig } from '../view/config';
 import { installInteraction } from '../view/interaction';
-import { applyZoom, BOARD_SCALE, buildShell, relayoutShell, tickerHeight } from '../view/shell';
+import { applyZoom, boardScaleOf, buildShell, sceneWidth, relayoutShell, tickerHeight } from '../view/shell';
 import { createStorageView } from '../view/storage';
 import { clientToApp, type Viewport } from '../view/viewport';
 import { CONES } from '../game/stages';
 import { showBanner } from './common';
 import { playEffect } from '../audio/sound';
-import { STAGE1_LAYOUT } from '../view/layout';
+import { STAGE1_LAYOUT, sceneLayout } from '../view/layout';
 import { MOTION } from '../view/motion';
 
 export const RESULT_MS = 2500; // Q28
@@ -57,7 +58,8 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
   // ── /DEV DEMO
 
   const shell = buildShell(app, stage, store.getState());
-  const board = createBoardView(shell.board, rules, readViewConfig(), BOARD_SCALE, (x, y) => {
+  const boardScale = boardScaleOf(stage);
+  const board = createBoardView(shell.board, rules, readViewConfig(), boardScale, (x, y) => {
     const { vp: v, winW } = ctx.viewport();
     return clientToApp(v, winW, x, y);
   });
@@ -82,7 +84,7 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
     storageEl: shell.storage,
     scroller: shell.scroller,
     dragLayer: shell.dragLayer,
-    boardScale: BOARD_SCALE,
+    boardScale,
     getViewport: () => ({ vp, winW: ctx.viewport().winW }),
     rerender,
     getTickerH: () => tickerHeight(vp.u),
@@ -96,10 +98,25 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
   });
 
   // 성공 판정 → Game Clear → 메인
+  // Special Stage(고정 콘이 있는 스테이지)만: 사람 콘이 똥 칸에 맞닿으면 Game Over → 띠가 사라지며 처음 상태로 (2026-12-03)
   let clearTimer: number | undefined;
+  let overTimer: number | undefined;
   const unsubscribe = store.subscribe(() => {
     rerender(hidden);
-    if (clearTimer === undefined && store.isConnected()) {
+    if (clearTimer !== undefined || overTimer !== undefined) return;
+    if (touchesFixed(rules, store.getState())) {
+      interaction.setEnabled(false);
+      const banner = showBanner(app, 'over');
+      overTimer = window.setTimeout(() => {
+        overTimer = undefined;
+        banner.remove();
+        store.reset();
+        interaction.setEnabled(true);
+        spreadCards(shell.storage, Number(app.style.getPropertyValue('--card-s')) || 1);
+      }, RESULT_MS);
+      return;
+    }
+    if (store.isConnected()) {
       interaction.setEnabled(false);
       showBanner(app, 'clear');
       clearTimer = window.setTimeout(() => ctx.navigate({ name: 'main' }), RESULT_MS);
@@ -107,14 +124,14 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
   });
 
   shell.restart.addEventListener('click', () => {
-    if (interaction.isBusy() || clearTimer !== undefined) return;
+    if (interaction.isBusy() || clearTimer !== undefined || overTimer !== undefined) return;
     store.reset(); // 4-12
     // 사용자 요청: RESTART 때도 카드가 다시 펼쳐짐
     spreadCards(shell.storage, Number(app.style.getPropertyValue('--card-s')) || 1);
   });
   // BACK (Figma 7:194) → 스테이지 선택. 상태는 저장하지 않음(다시 들어오면 처음 상태)
   shell.back.addEventListener('click', () => {
-    if (!interaction.isBusy() && clearTimer === undefined) ctx.navigate({ name: 'select' });
+    if (!interaction.isBusy() && clearTimer === undefined && overTimer === undefined) ctx.navigate({ name: 'select' });
   });
 
   // ── DEV HOOK: 개발 모드에서만 자동 확인용 (src/dev/debugHook.ts)
@@ -152,7 +169,7 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
     sc.scrollTop = py * vp.u * zoom - cy;
   };
   const zoomTo = (nextLevel: number): void => {
-    if (interaction.isBusy() || clearTimer !== undefined) return;
+    if (interaction.isBusy() || clearTimer !== undefined || overTimer !== undefined) return;
     level = Math.max(0, Math.min(LEVELS.length - 1, nextLevel));
     updateZoomButtons();
     cancelAnimationFrame(zoomRaf);
@@ -170,8 +187,43 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
   shell.zoomIn.addEventListener('click', () => zoomTo(level + 1));
   shell.zoomOut.addEventListener('click', () => zoomTo(level - 1));
   relayout(vp);
+  // 스크롤 면이 화면보다 넓은 스테이지: 시작 땅이 BACK·RESTART(오른쪽 끝 306)와 보관 카드(1587) 사이 가운데에 오게 넘겨 둔다
+  if (sceneWidth(stage) > 1920) {
+    const hudL = STAGE1_LAYOUT.restart.x + STAGE1_LAYOUT.restart.w;
+    shell.scroller.scrollLeft = (sceneLayout(stage).board.originX - (hudL + STAGE1_LAYOUT.storage.x) / 2) * vp.u;
+  }
   // 글꼴이 늦게 로드되면 안내 띠 문구 너비가 바뀌므로 한 번 더 맞춤
   void document.fonts.ready.then(() => relayout(vp));
+
+  // 안내 팝업 (Figma stage5 info 89:7498, 2026-12-03): 들어올 때 띄우고, 화면 어디든(팝업 포함) 누르면 사라진다.
+  // 떠 있는 동안은 아래 게임을 누를 수 없다(첫 입력은 닫기만 함)
+  if (stage.info) {
+    const layer = document.createElement('div');
+    layer.className = 'info-layer';
+    const plane = document.createElement('div');
+    plane.className = 'info-plane';
+    const box = document.createElement('div');
+    box.className = 'info-box';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', stage.info.title);
+    const title = document.createElement('p');
+    title.className = 'info-title';
+    title.textContent = stage.info.title;
+    const body = document.createElement('p');
+    body.className = 'info-body';
+    stage.info.lines.forEach((t, i) => body.append(...(i ? [document.createElement('br'), t] : [t])));
+    box.append(title, body);
+    plane.append(box);
+    layer.append(plane);
+    app.insertBefore(layer, app.querySelector('.paper'));
+    layer.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      layer.dataset.closing = 'true';
+      layer.style.pointerEvents = 'none';
+      window.setTimeout(() => layer.remove(), MOTION.infoFade.duration);
+    });
+  }
 
   // C3: 들어올 때마다 보관 카드가 겹친 상태(간격 −200)에서 최종 간격으로 펼쳐짐. 입력은 막지 않음
   spreadCards(shell.storage, Number(app.style.getPropertyValue('--card-s')) || 1);
@@ -180,6 +232,7 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
     relayout,
     destroy() {
       if (clearTimer !== undefined) window.clearTimeout(clearTimer);
+      if (overTimer !== undefined) window.clearTimeout(overTimer);
       cancelAnimationFrame(zoomRaf);
       unsubscribe();
       interaction.destroy();

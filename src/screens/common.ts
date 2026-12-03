@@ -70,14 +70,14 @@ export function addDiamondButton(parent: HTMLElement, label: string, x: number, 
  * 화면 가운데 결과 띠 (Figma gameclear 1920×291 / error 976×148). 종이 질감 아래에 넣는다(UI checklist).
  * 띠가 떠 있는 동안 화면 전체 입력을 막는다(13-9).
  */
-export function showBanner(app: HTMLElement, kind: 'clear' | 'error'): HTMLElement {
+export function showBanner(app: HTMLElement, kind: 'clear' | 'over' | 'error'): HTMLElement {
   const layer = el('div', `banner-layer banner-${kind}`, app);
   const band = el('div', 'banner', layer);
-  el('span', 'banner-text', band).textContent = kind === 'clear' ? 'Game Clear!' : '오류가 발생했습니다!';
+  el('span', 'banner-text', band).textContent = kind === 'clear' ? 'Game Clear!' : kind === 'over' ? 'Game Over!' : '오류가 발생했습니다!';
   const paper = app.querySelector(':scope > .paper');
   if (paper) app.insertBefore(layer, paper);
   // C3: Game Clear는 짧게 페이드인(입력 막기는 띠가 생기는 즉시 — 13-9)
-  if (kind === 'clear' && typeof band.animate === 'function') {
+  if (kind !== 'error' && typeof band.animate === 'function') {
     band.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION.clearFade.duration, easing: MOTION.clearFade.easing });
   }
   return layer;

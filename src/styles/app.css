@@ -509,6 +509,17 @@ body {
   font-size: calc(128px * var(--u));
   color: #ffffff;
 }
+/* Figma gameover 89:7504: Game Clear와 같은 띠 */
+.banner-over .banner {
+  width: 100%;
+  height: calc(291px * var(--u));
+}
+.banner-over .banner-text {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  font-size: calc(128px * var(--u));
+  color: #ffffff;
+}
 .banner-error .banner {
   width: calc(976px * var(--u));
   height: calc(148px * var(--u));
@@ -863,4 +874,59 @@ body {
 /* 스테이지 선택: 배경을 끄는 중 (selectScreen.ts) */
 #app[data-panning='true'] {
   cursor: grabbing;
+}
+
+/* 스테이지 안내 팝업 (Figma stage5 info 89:7498): 976 × 559, 주황 80%, 화면 가로·세로 가운데 */
+.info-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  touch-action: none;
+  transition: opacity var(--info-fade, 200ms) ease-out;
+}
+.info-layer[data-closing='true'] {
+  opacity: 0;
+}
+.info-plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--design-w) * 1px);
+  height: calc(var(--view-h) * 1px);
+  transform: scale(var(--u));
+  transform-origin: 0 0;
+}
+.info-box {
+  position: absolute;
+  left: calc((var(--design-w) - 976) / 2 * 1px);
+  top: calc((var(--view-h) - 559) / 2 * 1px);
+  width: 976px;
+  height: 559px;
+  background: rgba(255, 131, 62, 0.95); /* 사용자 요청 2026-12-03: 투명도 95% */
+  color: #ffffff;
+  text-align: center;
+  user-select: none;
+}
+.info-title {
+  position: absolute;
+  left: 21px;
+  right: 22px;
+  top: calc(50% - 137px);
+  transform: translateY(-50%);
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  font-size: 96px;
+  line-height: normal;
+}
+.info-body {
+  position: absolute;
+  left: 21px;
+  right: 22px;
+  top: calc(50% + 74.5px);
+  transform: translateY(-50%);
+  margin: 0;
+  font-family: 'YES Gothic', sans-serif;
+  font-size: 48px;
+  line-height: 82px;
 }

@@ -53,6 +53,11 @@ export const MOTION = {
     duration: 280,
   },
 
+  /** Special Stage 안내 팝업이 사라지는 시간 (가정값) */
+  infoFade: {
+    duration: 200,
+  },
+
   /** BACK·RESTART 마우스 올림: Figma hover(15:2) 색으로 바뀌는 시간 */
   buttonHover: {
     duration: 150,
