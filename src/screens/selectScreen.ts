@@ -43,6 +43,11 @@ const THUMB = { w: 630, h: 12, y: 1056, minX: 69, maxX: 1920 - 69 - 630 };
 /** 이동 바를 잡는 높이: 하단 띠(Rectangle 19, y 1032, 높이 48) 전체 */
 const THUMB_HIT = { y: 1032, h: 48 };
 
+/** 화살표 상자 (Polygon 5·6): y 974, 66 × 45 */
+const ARROW = { y: 974, w: 66, h: 45 };
+/** 도감 표지판 판 아래 끝: 522 + 77 + 268 (57:8271) */
+const DEX_BOARD_BOTTOM = 522 + 77 + 268;
+
 interface Inset { t: number; r: number; b: number; l: number }
 type Shape =
   | { kind: 'img'; src: string; x: number; y: number; w: number; h: number; inset: Inset }
@@ -195,7 +200,8 @@ export function mountSelect(ctx: AppContext): Screen {
     const b = el('button', 'select-arrow', bottom);
     b.type = 'button';
     b.setAttribute('aria-label', label);
-    place(b, x, 974, 66, 45); // Polygon 5·6 (57:8251, 57:8252)
+    place(b, x, ARROW.y, ARROW.w, ARROW.h); // Polygon 5·6 (57:8251, 57:8252)
+    b.style.transformOrigin = '50% 100%';
     // 그림 영역(inset 7.86% 9.81% 25% 9.81%)의 가운데 = (33, 18.6)에 36.17×44.31 그림을 돌려 놓는다
     const im = img(arrowSvg, 'select-arrow-img', b);
     place(im, 33 - 36.1669 / 2, 18.625 - 44.3098 / 2, 36.1669, 44.3098);
@@ -296,6 +302,11 @@ export function mountSelect(ctx: AppContext): Screen {
     signLayer.style.transform = diff > 0 ? `translateY(${diff}px)` : '';
     // 화살표·이동 바: 땅·하단 띠와 함께 항상 화면 아래 끝에 붙인다
     bottom.style.transform = diff !== 0 ? `translateY(${diff}px)` : '';
+    // 화살표: 세로가 짧아 도감 표지판 아래 끝(y 866)에 닿을 만큼 올라오면, 아래 끝은 그대로 두고 크기를 줄인다
+    // (사용자 수정, 2026-12-03). 표지판과의 간격 16, 최소 40%
+    const room = ARROW.y + ARROW.h + diff - (DEX_BOARD_BOTTOM + 16);
+    const s = Math.max(0.4, Math.min(1, room / ARROW.h));
+    for (const b of [left, right]) b.style.transform = s < 1 ? `scale(${s})` : '';
   };
   fit(ctx.viewport().vp);
   return {

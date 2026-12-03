@@ -507,7 +507,9 @@ body {
   pointer-events: none;
 }
 .select-road {
-  height: calc(351px * var(--u));
+  /* 1920×1080에서 도로 윗변(y 729)은 도감 표지판 가운데쯤. 세로가 짧은 화면에서도 표지판은 그대로이므로
+     윗변을 y 729에 두고 높이만 줄인다(사용자 수정, 2026-12-03). 세로가 긴 화면은 351 그대로(표지판이 함께 내려감) */
+  height: calc(min(351, var(--view-h) - 729) * var(--u) * 1px);
   background: #424242;
 }
 .select-band {
