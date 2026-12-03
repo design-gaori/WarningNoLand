@@ -112,7 +112,7 @@ export const SLOTS: readonly SignSlot[] = [
     pole: { x: 214, y: 328.5, w: 50, h: 617 },
     shapes: [
       { kind: 'img', src: poopFill, x: 34, y: 57, w: 410, h: 402, inset: { t: 0, r: 0, b: 0, l: 0 } }, // Union 89:7492
-      { kind: 'img', src: poopOuter, x: 0, y: 0, w: 477, h: 492, inset: { t: 0, r: 0, b: 0, l: 0 } }, // Union (Stroke) 89:7491
+      { kind: 'img', src: poopOuter, x: 0, y: 0, w: 477, h: 492, inset: { t: -0.61, r: -0.63, b: -0.61, l: -0.63 } }, // Union (Stroke) 89:7491 + 검정 바깥선 3 (SVG를 3씩 넓힘)
       { kind: 'img', src: poopInner, x: 34.03, y: 56.98, w: 409.625, h: 401.951, inset: { t: -4.32, r: -1.46, b: -1.49, l: -1.46 } }, // Union 89:7480
     ],
     label: { cx: 239.5, top: 261.5, w: 280, h: 162, lines: ['Special', 'Stage'] }, // 89:7454
