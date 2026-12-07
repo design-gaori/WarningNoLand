@@ -168,10 +168,9 @@ export function mountConeShow(ctx: AppContext): Screen {
       const rel = (k - n + N) % N;
       const pos = rel === N - 1 ? -1 : rel; // 바로 앞 콘은 왼쪽(-1)으로 빠짐
       b.style.setProperty('--dx', `${pos * BIG.step}px`);
-      // 현재 + 바로 다음 콘만 보임(오른쪽 미리보기). 나머지는 숨김
-      b.classList.toggle('is-hidden', pos !== 0 && pos !== 1);
+      // 현재 콘만 보임. 나머지는 숨김 (다음 콘 미리보기 없음)
+      b.classList.toggle('is-hidden', pos !== 0);
       b.classList.toggle('is-current', pos === 0);
-      b.classList.toggle('is-next', pos === 1);
     });
     thumbs.forEach((t, k) => t.classList.toggle('is-active', k === n));
     if (sound) playEffect();

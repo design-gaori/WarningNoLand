@@ -771,11 +771,6 @@ body {
 .cs-big.is-hidden {
   opacity: 0;
 }
-/* 다음 콘 미리보기: 작고 흐리게 (하단 콘 줄의 '선택 안 됨' 표현과 같은 계열) */
-.cs-big.is-next {
-  --s: 0.7;
-  opacity: 0.35;
-}
 .cs-big-img {
   display: block;
   width: 100%;
