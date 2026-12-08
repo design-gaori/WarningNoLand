@@ -116,7 +116,8 @@ body {
   touch-action: none;
   cursor: grab;
 }
-/* 사용자 수정(2026-11-19): 카드 흰 영역 어디서나 콘을 잡는다 */
+/* 사용자 수정(2026-11-19): 마우스는 카드 흰 영역 어디서나 콘을 잡는다.
+ * 터치(2026-12-08)는 콘 그림만 잡고 흰 영역은 보관 영역 스크롤 — 둘 다 interaction.ts가 직접 처리 */
 .card {
   touch-action: none;
   cursor: grab;

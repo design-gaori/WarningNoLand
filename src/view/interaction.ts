@@ -92,20 +92,21 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
   /**
    * 잡을 콘 그림 찾기.
    * - 보드: 콘 그림의 그려진 부분 (Q15)
-   * - 보관함 (사용자 수정, 2026-11-19): 카드의 흰 영역 어디든 → 그 카드의 콘
+   * - 보관함 (사용자 수정, 2026-11-19): 마우스는 카드의 흰 영역 어디든 → 그 카드의 콘
+   *   터치(사용자 수정, 2026-12-08): 콘 그림의 그려진 부분만. 카드 흰 영역을 끌면 보관 영역 스크롤
    */
-  const findArt = (target: EventTarget | null): SVGSVGElement | null => {
+  const findArt = (target: EventTarget | null, mouse: boolean): SVGSVGElement | null => {
     if (!(target instanceof Element)) return null;
     const card = target.closest<HTMLElement>('.card');
-    if (card) return card.querySelector<SVGSVGElement>('svg.art-storage');
+    if (card && mouse) return card.querySelector<SVGSVGElement>('svg.art-storage');
     return target.closest<SVGSVGElement>('svg.art-cone, svg.art-storage');
   };
 
-  // 콘 위에서 시작한 터치는 화면 스크롤 대신 드래그 (Q33)
+  // 콘·카드 위에서 시작한 터치는 브라우저 기본 스크롤 대신 직접 처리 (Q33)
   d.app.addEventListener(
     'touchstart',
     (e) => {
-      if (findArt(e.target)) e.preventDefault();
+      if (e.target instanceof Element && e.target.closest('.card, svg.art-cone')) e.preventDefault();
     },
     { passive: false, signal },
   );
@@ -192,7 +193,16 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
    */
   // 확대 버튼(2026-12-03)으로 화면이 가로로도 넓어질 수 있어 가로 이동도 함께 처리한다.
   // 마우스도 빈 곳을 끌면 화면이 움직인다(확대했을 때 휠만으로는 옆으로 가기 어려워서)
-  let pan: { pointerId: number; lastX: number; lastY: number; samples: { t: number; x: number; y: number }[] } | null = null;
+  // 보관 영역(카드) 터치 스크롤: 보관 영역은 화면 배율(--u)로 줄여 그리므로 손가락 이동(앱 px) ÷ u 만큼, 세로로만
+  let pan: {
+    pointerId: number;
+    el: HTMLElement;
+    k: number;
+    horizontal: boolean;
+    lastX: number;
+    lastY: number;
+    samples: { t: number; x: number; y: number }[];
+  } | null = null;
   let inertiaRaf: number | undefined;
   const appPt = (e: PointerEvent): { x: number; y: number } => {
     const { vp, winW } = d.getViewport();
@@ -213,15 +223,15 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
     const first = recent[0];
     const last = recent[recent.length - 1];
     if (!first || !last || last.t === first.t) return;
-    let vx = ((last.x - first.x) / (last.t - first.t)) * 16; // px / 프레임(약 16ms)
-    let v = ((last.y - first.y) / (last.t - first.t)) * 16;
+    let vx = p.horizontal ? ((last.x - first.x) / (last.t - first.t)) * 16 * p.k : 0; // px / 프레임(약 16ms)
+    let v = ((last.y - first.y) / (last.t - first.t)) * 16 * p.k;
     const step = (): void => {
       if (Math.abs(v) < 0.5 && Math.abs(vx) < 0.5) {
         inertiaRaf = undefined;
         return;
       }
-      d.scroller.scrollTop -= v;
-      d.scroller.scrollLeft -= vx;
+      p.el.scrollTop -= v;
+      if (p.horizontal) p.el.scrollLeft -= vx;
       v *= 0.94;
       vx *= 0.94;
       inertiaRaf = requestAnimationFrame(step);
@@ -233,12 +243,15 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
     stopInertia();
     if (s || pan || !enabled) return; // 한 번에 하나만, 결과 띠 중에는 막음 (13-9)
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const artEl = findArt(e.target);
+    const artEl = findArt(e.target, e.pointerType === 'mouse');
     if (!artEl) {
-      // 콘이 아닌 곳의 터치 → 스크롤
-      if (e.target instanceof Node && d.scroller.contains(e.target)) {
+      // 콘이 아닌 곳의 터치 → 스크롤 (카드 위면 보관 영역, 아니면 화면)
+      const onCard = e.target instanceof Element && e.target.closest('.card') !== null;
+      const el = onCard ? d.storageEl : d.scroller;
+      if (e.target instanceof Node && el.contains(e.target)) {
         const { x, y } = appPt(e);
-        pan = { pointerId: e.pointerId, lastX: x, lastY: y, samples: [{ t: performance.now(), x, y }] };
+        const k = onCard ? 1 / d.getViewport().vp.u : 1;
+        pan = { pointerId: e.pointerId, el, k, horizontal: !onCard, lastX: x, lastY: y, samples: [{ t: performance.now(), x, y }] };
         try {
           d.app.setPointerCapture(e.pointerId);
         } catch {
@@ -301,8 +314,8 @@ export function installInteraction(d: InteractionDeps): InteractionHandle {
   d.app.addEventListener('pointermove', (e) => {
     if (pan && e.pointerId === pan.pointerId) {
       const { x, y } = appPt(e);
-      d.scroller.scrollTop -= y - pan.lastY;
-      d.scroller.scrollLeft -= x - pan.lastX;
+      pan.el.scrollTop -= (y - pan.lastY) * pan.k;
+      if (pan.horizontal) pan.el.scrollLeft -= (x - pan.lastX) * pan.k;
       pan.lastX = x;
       pan.lastY = y;
       pan.samples.push({ t: performance.now(), x, y });
