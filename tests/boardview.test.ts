@@ -22,7 +22,17 @@ describe('깊이 정렬 (G-8)', () => {
       { id: 'multi', cells: [c(0, 0), c(1, 0), c(2, 0)] }, // 앞쪽 칸 (2,0) 합 2
       { id: 'back-single', cells: [c(0, 1)] }, // 합 1
     ];
-    expect(sortForDrawing(items).map((i) => i.id)).toEqual(['back-single', 'multi', 'front-single']);
+    // (0,1)은 multi의 (0,0)보다 앞(아래)이므로 multi 뒤에 그린다
+    expect(sortForDrawing(items).map((i) => i.id)).toEqual(['multi', 'back-single', 'front-single']);
+  });
+
+  it('여러 칸 콘이 옆 땅 뒤로 뻗으면 땅을 나중에 그린다 (2026-12-09 겹침 제보)', () => {
+    const items = [
+      { id: 'land', cells: [c(3, 3)] },
+      // 땅 오른쪽 위 (3,2), 오른쪽 (4,2), 그 위 (3,1): 가장 앞 칸 (4,2)는 땅과 합이 같고 열이 큼
+      { id: 'cone', cells: [c(3, 2), c(4, 2), c(3, 1)] },
+    ];
+    expect(sortForDrawing(items).map((i) => i.id)).toEqual(['cone', 'land']);
   });
 });
 
