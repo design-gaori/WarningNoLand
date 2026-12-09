@@ -2,7 +2,7 @@
  * 게임 화면 (스테이지). STEP 6~8의 셸·보드·보관함·조작을 묶고, 성공 흐름을 연결한다.
  *
  * 성공 흐름 (STEP 9 답변): 콘을 놓아 시작~도착(+모든 섬)이 연결되는 순간 →
- *   Game Clear 띠(화면 가운데, 가로 꽉 참, 종이 질감 아래) 2.5초, 그동안 입력 막음(13-9) → 메인 화면.
+ *   Game Clear 띠(화면 가운데, 가로 꽉 참, 종이 질감 아래) 2.5초, 그동안 입력 막음(13-9) → 스테이지 선택 화면 (2026-12-09 변경, 이전: 메인).
  *   스테이지 상태는 저장하지 않으므로 다시 들어오면 처음 상태(13-8).
  * 실패 흐름: 따로 변화 없음(STEP 9).
  */
@@ -97,7 +97,7 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
     },
   });
 
-  // 성공 판정 → Game Clear → 메인
+  // 성공 판정 → Game Clear → 스테이지 선택
   // Special Stage(고정 콘이 있는 스테이지)만: 사람 콘이 똥 칸에 맞닿으면 Game Over → 띠가 사라지며 처음 상태로 (2026-12-03)
   let clearTimer: number | undefined;
   let overTimer: number | undefined;
@@ -119,7 +119,7 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
     if (store.isConnected()) {
       interaction.setEnabled(false);
       showBanner(app, 'clear');
-      clearTimer = window.setTimeout(() => ctx.navigate({ name: 'main' }), RESULT_MS);
+      clearTimer = window.setTimeout(() => ctx.navigate({ name: 'select' }), RESULT_MS); // 2026-12-09: 메인 → 스테이지 선택
     }
   });
 
@@ -204,6 +204,8 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
     plane.className = 'info-plane';
     const box = document.createElement('div');
     box.className = 'info-box';
+    box.dataset.stage = stage.id; // 스테이지별 크기·글자 위치 (Figma stage1 info 102:6 / stage5 info 89:7498)
+    if (/[가-힣]/.test(stage.info.title)) box.classList.add('info-ko'); // 한글 제목 = YES Gothic
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', stage.info.title);
     const title = document.createElement('p');
@@ -216,6 +218,17 @@ export async function mountStage(ctx: AppContext, stage: StageDef): Promise<Scre
     plane.append(box);
     layer.append(plane);
     app.insertBefore(layer, app.querySelector('.paper'));
+    // 줄바꿈 대신 맞춤: 기기 글꼴 차이(대체 글꼴·글자 크기 설정)로 줄이 팝업보다 길면 그 비율만큼 글자를 줄인다.
+    // 팝업은 배율이 걸린 디자인 면 안에 있으므로 offsetWidth/scrollWidth(배율 전 값)로 비교한다
+    const fitInfo = (): void => {
+      for (const p of [title, body]) {
+        p.style.fontSize = '';
+        const over = p.scrollWidth / p.clientWidth;
+        if (over > 1) p.style.fontSize = `${parseFloat(getComputedStyle(p).fontSize) / over}px`;
+      }
+    };
+    fitInfo();
+    void document.fonts.ready.then(() => layer.isConnected && fitInfo());
     layer.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       e.preventDefault();

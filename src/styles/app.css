@@ -20,6 +20,9 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
+  /* 모바일(특히 iOS 가로 회전)이 글자를 멋대로 키워 줄바꿈되지 않게 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   background: var(--color-sky-bottom);
   font-family: var(--font-family);
   -webkit-user-select: none;
@@ -50,6 +53,7 @@ body {
 .scroller {
   position: absolute;
   inset: 0;
+  z-index: 0; /* 쌓임 순서 명시: 결과 띠(z 2) 아래 (오래된 iOS Safari) */
   /* 확대(+ 버튼)하면 옆으로도 넘친다 */
   overflow: auto;
   scrollbar-width: none;
@@ -159,6 +163,7 @@ body {
   transform: scale(var(--u));
   transform-origin: 0 0;
   pointer-events: none;
+  z-index: 0; /* 결과 띠(z 2) 아래 (오래된 iOS Safari) */
 }
 .hud-top > * {
   pointer-events: auto;
@@ -489,6 +494,10 @@ body {
   position: absolute;
   inset: 0;
   z-index: 2; /* 드래그 층(z 1) 위, 종이 질감(z 2, DOM에서 뒤)과 같은 층 */
+  /* 오래된 iOS Safari: 따로 합성되는 스크롤 면·보드 그림이 z-index를 무시하고 띠를 덮었다
+     (2026-12-09 제보). 드래그 층처럼 이 층도 따로 합성해 쌓임 순서를 지킨다 */
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -914,6 +923,7 @@ body {
   font-weight: 800;
   font-size: 96px;
   line-height: normal;
+  white-space: nowrap;
 }
 .info-body {
   position: absolute;
@@ -923,6 +933,23 @@ body {
   transform: translateY(-50%);
   margin: 0;
   font-family: 'YES Gothic', sans-serif;
-  font-size: 48px;
+  font-size: 40px; /* 사용자 확인 2026-12-09: 모든 안내 팝업 본문 40px (이전 48) */
   line-height: 82px;
+  /* 한 줄 = 데이터의 한 줄. 자동 줄바꿈 금지 — 넘치면 stageScreen.ts가 글자를 줄여 맞춘다 */
+  white-space: nowrap;
+}
+/* Stage 1 안내 팝업 (Figma stage1 info 102:6, 976×518): 제목 y 95~215, 본문 y 242~406 */
+.info-box[data-stage='stage-1'] {
+  top: calc((var(--view-h) - 518) / 2 * 1px);
+  height: 518px;
+}
+.info-box[data-stage='stage-1'] .info-title {
+  top: calc(50% - 104px);
+}
+.info-box[data-stage='stage-1'] .info-body {
+  top: calc(50% + 65px);
+}
+/* 한글 제목 = YES Gothic ExtraBold (CLAUDE.md 글꼴 규칙) */
+.info-ko .info-title {
+  font-family: 'YES Gothic', sans-serif;
 }
